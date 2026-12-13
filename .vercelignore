@@ -1,0 +1,11 @@
+.git/
+node_modules/
+dist/
+release/
+test-results/
+playwright-report/
+coverage/
+.env*
+*.local
+*.log
+.DS_Store

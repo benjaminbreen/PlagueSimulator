@@ -1,78 +1,17 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <title>Damascus 1348: Plague Simulator</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Lato:wght@400;700&family=Fraunces:wght@400;500;600&display=swap" rel="stylesheet">
-    <style>
-      /* Base styles */
-      body { margin: 0; padding: 0; overflow: hidden; background-color: #000; font-family: 'Lato', sans-serif; }
-      h1, h2, h3, .historical-font { font-family: 'Cinzel', serif; }
-
-      /* iOS Safe Area CSS Variables */
-      :root {
-        --safe-area-inset-top: env(safe-area-inset-top, 0px);
-        --safe-area-inset-right: env(safe-area-inset-right, 0px);
-        --safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
-        --safe-area-inset-left: env(safe-area-inset-left, 0px);
-      }
-
-      /* Utility classes for safe areas */
-      .safe-top { padding-top: env(safe-area-inset-top, 0px); }
-      .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
-      .safe-left { padding-left: env(safe-area-inset-left, 0px); }
-      .safe-right { padding-right: env(safe-area-inset-right, 0px); }
-      .safe-all {
-        padding-top: env(safe-area-inset-top, 0px);
-        padding-right: env(safe-area-inset-right, 0px);
-        padding-bottom: env(safe-area-inset-bottom, 0px);
-        padding-left: env(safe-area-inset-left, 0px);
-      }
-
-      /* Bottom positioning with safe area */
-      .bottom-safe { bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }
-      .bottom-safe-sm { bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px)); }
-
-      /* Prevent iOS text size adjustment */
-      html { -webkit-text-size-adjust: 100%; }
-
-      /* Better touch behavior */
-      * { -webkit-tap-highlight-color: transparent; }
-      button, a, [role="button"] { touch-action: manipulation; }
-
-      /* Debug: disable UI blur for perf testing */
-      .no-ui-blur .backdrop-blur,
-      .no-ui-blur .backdrop-blur-sm,
-      .no-ui-blur .backdrop-blur-md,
-      .no-ui-blur .backdrop-blur-lg,
-      .no-ui-blur .backdrop-blur-xl,
-      .no-ui-blur .backdrop-blur-2xl {
-        -webkit-backdrop-filter: none !important;
-        backdrop-filter: none !important;
-      }
-    </style>
-  <script type="importmap">
-{
-  "imports": {
-    "react-dom/": "https://esm.sh/react-dom@^19.2.3/",
-    "react/": "https://esm.sh/react@^19.2.3/",
-    "react": "https://esm.sh/react@^19.2.3",
-    "three": "https://esm.sh/three@^0.182.0",
-    "@react-three/fiber": "https://esm.sh/@react-three/fiber@^9.4.2",
-    "@react-three/drei": "https://esm.sh/@react-three/drei@^10.7.7",
-    "@react-three/postprocessing": "https://esm.sh/@react-three/postprocessing@^2.16.2",
-    "lucide-react": "https://esm.sh/lucide-react@^0.561.0"
-  }
-}
-</script>
-<link rel="stylesheet" href="/index.css">
+<head>
+<meta charset="UTF-8">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23251a14'/%3E%3Cpath d='M32 5L39 25L59 32L39 39L32 59L25 39L5 32L25 25Z' fill='%23f6c778'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%23251a14'/%3E%3C/svg%3E">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#120f0b">
+<meta name="description" content="Live seven days in Damascus or Venice in 1348. Explore the streets, work a trade and care for your household, or watch a year unfold in the population model.">
+<title>Plague Simulator • 1348–1349</title>
+<link rel="stylesheet" href="/src/style.css">
 </head>
-  <body>
-    <div id="root"></div>
-  <script type="module" src="/index.tsx"></script>
+<body>
+<main id="app"></main>
+<noscript>Enable JavaScript to play Plague Simulator. The 3D city requires WebGL 2.</noscript>
+<script type="module" src="/src/main.js"></script>
 </body>
 </html>
