@@ -1,3 +1,7 @@
+import { initSkin, setSkin, picker, styleMenu, artNotes } from './editions.js'
+import { finds } from './finds.js'
+import { drawing } from './plates.js'
+import { distance, point } from './atlas.js'
 import { nightUI } from './nightUI.js'
 import { ledger, served } from './rounds.js'
 let rounds
@@ -14,6 +18,9 @@ import {
   collectGift,
   findOfDay,
   claim,
+  trace,
+  findRecord,
+  resolveFind,
   openOrders,
   orderInfo,
   press,
@@ -45,6 +52,7 @@ import { music, toggle, cue, audible } from './audio.js'
 
 const $ = (s) => document.querySelector(s)
 const app = $('#app')
+initSkin()
 const saveKey = 'plague-v2-life'
 const bookKey = 'plague-v2-book'
 let book = []
@@ -64,7 +72,7 @@ try {
   if (!testing) saved = JSON.parse(localStorage.getItem(saveKey))
   if (saved) introduce(saved)
 } catch {}
-for (const item of ['damascus', 'venice', 'portraits', 'souk', 'rialto'])
+for (const item of ['portraits', 'souk', 'rialto'])
   document.documentElement.style.setProperty('--' + item, 'url("' + asset(item) + '")')
 // Start the heavy downloads when the player chooses a city. The menu and
 // the saved-life list stay usable on slower connections.
@@ -100,13 +108,48 @@ function save() {
 }
 function logLife() {
   const life = record(game, quest(game).job)
-  book = [
-    life,
-    ...book.filter((r) => r.seed !== life.seed || r.city !== life.city || r.promise !== life.promise),
-  ].slice(0, 80)
+  const sameLife = (r) => r.seed === life.seed && r.city === life.city && r.promise === life.promise
+  // Keep prior discoveries when the same character is replayed.
+  for (const old of book.find(sameLife)?.objects ?? []) {
+    if (!life.objects.some((f) => f.id === old.id && f.choice === old.choice)) life.objects.push(old)
+  }
+  book = [life, ...book.filter((r) => !sameLife(r))].slice(0, 80)
   try {
     if (!testing) localStorage.setItem(bookKey, JSON.stringify(book))
   } catch {}
+}
+// Reunite finds across completed lives and the current save. Only show
+// outcomes the player has actually chosen.
+function cabinet() {
+  const records = [...book.flatMap((life) => life.objects ?? []), ...(saved?.story.finds ?? [])]
+  const known = new Set(records.map((r) => r.id))
+  const catalogue = Object.values(finds).flat()
+  const total = catalogue.filter((item) => known.has(item.id)).length
+  const shelves = Object.entries(finds)
+    .map(([city, items]) => {
+      const tiles = items
+        .map((item, index) => {
+          if (!known.has(item.id)) return '<span class="missing" aria-label="Undiscovered object"></span>'
+          const rows = records.filter((r) => r.id === item.id)
+          const endings = item.choices.filter((_, i) => rows.some((r) => r.choice === i))
+          const text = endings.length
+            ? '<p>' +
+              item.meeting +
+              '</p>' +
+              endings.map(([label, , line]) => '<p><b>' + label + '</b> ' + line + '</p>').join('')
+            : ''
+          return `<details class="exhibit" name="archive" style="--slot:${index}">
+        <summary title="${item.title}" aria-label="${item.title}">${drawing(item.id)}</summary>
+        <div><h3>${item.title}</h3><p>${item.line}</p>${text}
+        <p class="fine">${item.note} <a href="${item.source}" target="_blank" rel="noopener">View source ↗</a></p></div>
+      </details>`
+        })
+        .join('')
+      return '<h3>' + cityName(city) + '</h3><div class="shelf">' + tiles + '</div>'
+    })
+    .join('')
+  return `<div class="rule"></div>${caption('Objects found · ' + total + ' of ' + catalogue.length)}
+    <p class="fine">${total ? 'Select a drawing to read about the object and the choices you made.' : 'Each morning, look for a glint in the street or follow the clue in your journal.'}</p>${shelves}`
 }
 function chronicles() {
   const settled = trades.filter((_, i) => book.some((l) => l.job === i && l.promise))
@@ -130,7 +173,9 @@ function chronicles() {
       ['Damascus', 'Venice']
         .map((c, i) => '<section><h3>' + c + '</h3>' + cards.slice(4 * i, 4 * i + 4).join('') + '</section>')
         .join('') +
-      '</div><div class="rule"></div>' +
+      '</div>' +
+      cabinet() +
+      '<div class="rule"></div>' +
       caption('Past lives') +
       (lives ||
         '<p class="fine">Your first life will appear here when the week ends. You can return to the same first morning and choose a different path.</p>') +
@@ -156,6 +201,14 @@ function menu() {
   clean()
   mode = 'menu'
   returnToLife = false
+  const help = `<button class="bare" data-action="help" aria-label="How to play" title="How to play">${icon('help')}<span>How to play</span></button>`
+  const history = `<button data-action="history" class="bare" aria-label="Book of lives" title="Book of lives">${icon('quill')}<span>Book of lives</span></button>`
+  const resume = saved
+    ? button('continue', icon('book') + 'Continue · Day ' + (saved.model.day + 1), 'primary')
+    : ''
+  const observe = button('observe', icon('group', 22) + 'Population model' + arrow, 'observe')
+  const sound = audio(),
+    expand = tool('fullscreen', 'Full screen', 'expand')
   app.innerHTML = `<div class="titlepage">
     <div class="diptych">${showCity('damascus')}${showCity('venice')}</div>
     <div class="divide"><i></i></div>
@@ -165,10 +218,9 @@ function menu() {
       <div class="ornament"><span class="era">Choose your city</span></div>
     </header>
     ${frame}
-    <footer class="bottom"><div class="utility"><button class="bare" data-action="help" aria-label="How to play" title="How to play">${icon('help')}<span>How to play</span></button><button data-action="history" class="bare" aria-label="Book of lives" title="Book of lives">${icon('quill')}<span>Book of lives</span></button></div>
-      <div class="switches">${saved ? button('continue', icon('book') + 'Continue · Day ' + (saved.model.day + 1), 'primary') : ''}
-      ${button('observe', icon('group', 22) + 'Population model' + arrow, 'observe')}</div>
-      <div class="utility">${audio()}${tool('fullscreen', 'Full screen', 'expand')}</div>
+    <footer class="bottom"><div class="utility">${help}${history}</div>
+      <div class="switches">${resume}${observe}</div>
+      <div class="utility">${styleMenu()}${sound}${expand}</div>
     </footer></div><div id="dialog"></div>`
 }
 let choices = []
@@ -238,21 +290,108 @@ function checkOn() {
     'storyPanel',
   )
 }
+function plate(item, label) {
+  return `<header class="objectHead">${drawing(item.id)}<div>${caption(label)}<h2>${item.title}</h2></div></header>`
+}
+function sourceNote(item) {
+  return `<details class="objectNote"><summary>Behind the object</summary><p class="fine">${item.note} <a target="_blank" rel="noopener" href="${item.source}">View source ↗</a></p></details>`
+}
 function found() {
   const item = findOfDay(game)
   if (!item) return
   show(
-    caption('Lost property · Free choice') +
-      '<h2>' +
-      item.title +
-      '</h2><p>' +
+    plate(item, 'Lost property · Free choice') +
+      '<p>' +
       item.line +
       '</p>' +
       stats() +
       button('claim', icon('box') + 'Keep it ' + change(item.reward), 'wide', 1) +
-      button('claim', icon('favor') + 'Find the owner ' + change({ favor: 2 }), 'wide', 0),
+      button('claim', icon('favor') + 'Find the owner ' + change({ favor: 2 }), 'wide', 0) +
+      button('trace', 'Follow the clue · ' + world.map.stops[item.stop][0] + arrow, 'wide primary') +
+      sourceNote(item),
     'found',
   )
+}
+function collection() {
+  const records = game.story.finds.map(({ day }) => findRecord(game, day)).filter(Boolean)
+  return records
+    .map(({ record, item, site }) => {
+      const status = record.pending
+        ? 'Follow to ' + site[0]
+        : record.choice != null
+          ? item.choices[record.choice][0]
+          : record.keep
+            ? 'Kept'
+            : 'Returned'
+      return button(
+        'folio',
+        drawing(item.id) + '<span>' + item.title + '<small>' + status + '</small></span>' + arrow,
+        'choice collected' + (record.pending ? ' quest' : ''),
+        record.day,
+      )
+    })
+    .join('')
+}
+function findControls(stop) {
+  if (game.night) return ''
+  return game.story.finds
+    .filter((r) => r.pending && findRecord(game, r.day)?.item.stop === stop)
+    .map((r) => button('folio', r.title + arrow, 'wide primary', r.day))
+    .join('')
+}
+function folio(day) {
+  const story = findRecord(game, day)
+  if (!story) return
+  const { item, record, site } = story
+  const here = !world.room && distance(game.pos, point(site)) <= 2
+  const meet = record.pending && here && !game.night
+  const ending = item.choices[record.choice]
+  const detail = meet ? item.meeting : ending ? ending[2] : item.line
+  const label = meet
+    ? site[0]
+    : 'Day ' +
+      (day + 1) +
+      ' · ' +
+      (ending ? 'Resolved' : record.pending ? 'Open clue' : record.keep ? 'Kept' : 'Returned')
+  const actions = meet
+    ? item.choices
+        .map(([name, delta], i) =>
+          button(
+            'answerFind',
+            '<span>' + name + '<small>' + change(delta) + '</small></span>' + arrow,
+            'choice',
+            2 * day + i,
+          ),
+        )
+        .join('')
+    : record.pending
+      ? game.night
+        ? '<p class="fine">Follow this clue in daylight.</p>'
+        : button('pursue', 'Go to ' + site[0] + arrow, 'wide primary', day)
+      : button('close', 'Back to the street', 'wide')
+  show(
+    plate(item, label) +
+      '<p>' +
+      detail +
+      '</p>' +
+      (ending ? '<div class="fine">' + ending[0] + ' · ' + change(ending[1]) + '</div>' : '') +
+      actions +
+      (record.pending
+        ? '<small class="fine">Saved in your journal. Following a clue takes no action.</small>'
+        : '') +
+      sourceNote(item),
+    'folio',
+  )
+}
+function pursue(day) {
+  const story = findRecord(game, day)
+  if (game.night || !story?.record.pending) return
+  close()
+  world.travel(point(story.site), () => {
+    if (!game.urban.seen.includes(story.item.stop)) game.urban.seen.push(story.item.stop)
+    save()
+    folio(day)
+  })
 }
 function people() {
   const living = game.neighbors.map((p, i) => ({
@@ -358,7 +497,7 @@ function notify(body, tip = false) {
 }
 function help() {
   show(
-    `${caption('Plague Simulator · 1348–1349')}<h2>How to play</h2>
+    `${caption('Plague Simulator · 1348–1349')}<h2>How to play</h2>${picker()}
     <p>Choose a city and roll a life. You have seven days to keep your promise. Work, trade or help people three times each day. Walking and looking around cost nothing.</p>
     <p>Click a sign, a person or the ground. Move with <b>WASD</b> or the arrows. Press <b>E</b> nearby to interact. Drag or press <b>Q / R</b> to turn. Use the wheel or <b>+ / −</b> to zoom. <b>V</b> switches overhead view. <b>0</b> resets the camera. Use <b>Places</b> to walk straight to a destination.</p>
     <p>Press <b>C</b> or tap the eye to walk in first person. Drag to look up and around. Press <b>H</b> to hide or restore the controls.</p>
@@ -367,9 +506,10 @@ function help() {
     <p>A pale cloth under a house lantern means someone is ill. Turquoise means someone there has received care. Go inside and look around to put that house first on tonight’s list.</p>
     <p>After your third action, choose <b>Lantern rounds</b> to walk by night. Follow the lights or travel straight to a door. You can help one household each night. Press <b>E</b> to follow the route or knock, then return for supper. Check your journal for news.</p>
     <p>Eat one loaf every night or lose two health. Earn favor by helping neighbors. Crowd risks accumulate until nightfall. A fever costs two health the first night and one each of the next three nights. Rest at home or pay for a bed to regain health.</p>
-    <p>Your sick friend needs care on two different days. Friends can repay favors the next day. Look for the glint of lost property. Returning or keeping it takes no action.</p>
+    <p>Your sick friend needs care on two different days. Friends can repay favors the next day. Look for the glint of lost property. Keep it, return it or follow the clue for a story. Open <b>Journal</b> to pick up a trail again or read about the original object. These trips take no action.</p>
     <p>Work at your own trade before dusk to try extra orders. You can stop and take the bonus whenever you like. Your ordinary pay is safe.</p>
     <p>In <b>Population model</b>, watch an independent year unfold. Pick a speed or step a day at a time. Select a group of dots to follow a household. Rewind and choose a comparison to explore two versions of the next month. Open it from your journal to explore a copy of your own street.</p>
+    ${button('aboutArt', 'About the title artwork ' + arrow, 'wide')}
     <div class="rule"></div>${caption('Historical setting')}<p class="fine">The characters and probabilities are fictional. The map marks historical routes and imagined places. Open <b>History &amp; sources</b> below the map for details. The dates draw on <a href="https://sourcebooks.fordham.edu/source/1354ibnbattuta-plague.asp" target="_blank" rel="noopener">Ibn Battuta’s account of Damascus</a> and <a href="https://cpb-us-w2.wpmucdn.com/voices.uchicago.edu/dist/d/2159/files/2021/10/barker_corpses.pdf#page=28" target="_blank" rel="noopener">Hannah Barker’s research on Venice</a>.</p>`,
     'help',
   )
@@ -393,7 +533,8 @@ function journal() {
     ${call ? button('visit', 'Visit ' + call.name + ' · ' + all[call.place] + arrow, 'wide primary', call.place) : ''}
     ${visits()}${ledger(game, portrait)}
     <div class="rule"></div>${caption('Lost property · ' + game.story.finds.length + ' found')}
-    ${findOfDay(game) ? button('search', 'Look ' + findOfDay(game).clue + arrow, 'wide') : '<p class="fine">You found today’s lost item.</p>'}
+    ${findOfDay(game) ? button('search', 'Look ' + findOfDay(game).clue + arrow, 'wide') : ''}
+    ${collection()}
     <div class="rule"></div>${caption('The quarter')}<div class="totals">${totalLabel(game.model.history.at(-1).counts)}</div>
     ${button('fork', icon('group') + 'Explore population model ' + arrow, 'wide')}
     <p class="fine">Your life pauses while the model runs. The copy starts at the last dawn.</p>
@@ -581,6 +722,7 @@ function place(i) {
   ]
   show(
     `${scene(i, places(game.city)[i], hours[game.hour] + ' · ' + (3 - game.hour) + (game.hour === 2 ? ' action left · ' : ' actions left · ') + m.history.at(-1).zones[i][2] + ' ill')}${stats()}
+  ${findControls(i)}
   ${patient(game).home === i && patient(game).state === 2 ? careInfo() : ''}
   ${call?.place === i ? '<div class="request">' + portrait(call.face) + '<div><b>' + call.name + ' · Today only</b><p>“' + call.story + '”</p></div></div>' : ''}
   <p>${call?.place === i ? 'Visiting gives this area a better chance of recovery tonight.' : here && game.stage === job.tasks.length ? job.choice : flavor[i]}</p>
@@ -820,6 +962,7 @@ async function startGame(observe = false, follow = false) {
       portrait,
       stats,
       place,
+      findControls,
       talk(i) {
         if (i === game.story.id && game.model.people[i].state === 2) checkOn()
         else if (i < game.neighbors.length) npc(i)
@@ -856,7 +999,7 @@ async function startGame(observe = false, follow = false) {
 }
 function pause() {
   save()
-  show(`${caption(cityName(game.city) + ' · Day ' + (game.model.day + 1))}<h2>Life paused</h2>
+  show(`${caption(cityName(game.city) + ' · Day ' + (game.model.day + 1))}<h2>Life paused</h2>${picker()}
     ${button('close', 'Resume life', 'wide primary')}${button('help', 'How to play', 'wide')}
     ${button('fork', 'Population model', 'wide')}
     ${testing ? button('exitLab', 'Leave playtest', 'wide') : button('lab', 'Playtest this location', 'wide')}
@@ -886,6 +1029,21 @@ function action(key, i) {
   if (rounds?.action(key, i)) return
   if (explore?.action(key, i)) return
   switch (key) {
+    case 'aboutArt':
+      $('#styles')?.hidePopover?.()
+      show(artNotes(), 'artNotes')
+      break
+    case 'skin':
+      setSkin(i)
+      if (modal === 'artNotes') show(artNotes(), 'artNotes')
+      for (const node of app.querySelectorAll('.picker [data-action="skin"]')) {
+        node.setAttribute('aria-pressed', Number(node.dataset.index) === i)
+      }
+      if (!modal) {
+        $('#styles')?.hidePopover?.()
+        $('.styleToggle')?.focus({ preventScroll: true })
+      }
+      break
     case 'audio':
       toggle()
       $('[data-action=audio]').outerHTML = audio()
@@ -921,6 +1079,28 @@ function action(key, i) {
       if (modal) close()
       world.search()
       break
+    case 'trace':
+      if (trace(game)) {
+        hud()
+        save()
+        pursue(game.model.day)
+      }
+      break
+    case 'pursue':
+      pursue(i)
+      break
+    case 'folio':
+      folio(i)
+      break
+    case 'answerFind': {
+      const day = Math.floor(i / 2)
+      if (resolveFind(game, day, i % 2)) {
+        hud()
+        save()
+        folio(day)
+      }
+      break
+    }
     case 'claim': {
       const delta = claim(game, i === 1)
       close()
@@ -1143,6 +1323,7 @@ if (testing) {
       const clone = JSON.parse(sessionStorage.getItem('plague-v2-playtest'))
       if (clone?.seed === initial.seed && clone.city === initial.city && clone.model.day === initial.day) {
         game = clone
+        introduce(game)
         game.urban.pulse = 0
         game.urban.inside = null
       }

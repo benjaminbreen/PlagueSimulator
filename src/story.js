@@ -1,10 +1,24 @@
-import { plans } from './atlas.js'
+import { finds } from './finds.js'
+import { distance, point, plans } from './atlas.js'
 import { random, pick } from './simulation.js'
 
 // These people and objects belong to one life. Give older saves the same
 // deterministic introduction without disturbing their state or daily turns.
 export function introduce(g) {
-  if (g.story) return
+  if (g.story) {
+    // Previous saves kept the old display strings rather than stable item IDs.
+    for (const item of g.story.finds) {
+      if (item.title === 'A little bell') item.title = 'A silver bead'
+    }
+    const retired = new Map([
+      ['Kept a little bell', 'Kept a silver bead'],
+      ['Returned a little bell', 'Returned a silver bead'],
+      ['Ring a bell from your room', 'Call out the name of your house'],
+      ['Tell her about the bell', 'Ask who painted the flowers'],
+    ])
+    for (const row of g.log) row[1] = retired.get(row[1]) ?? row[1]
+    return
+  }
   const rng = random(g.seed * 97 + 4)
   const id = pick(
     rng,
@@ -83,27 +97,6 @@ export function outcome(g, news) {
     if (p.support) g.bread += 2
   } else news.push(p.name + ' died in the night. A clay lamp is burning on the sill.')
 }
-const objects = [
-  [
-    'The knotted purse',
-    'The cord is tied with a sailor’s knot. There is a hole worn through one corner.',
-    { coin: 3 },
-  ],
-  ['A cloth bundle', 'The loaves are still warm. A sprig of rosemary lies between them.', { bread: 2 }],
-  [
-    'The blue bead',
-    'A glass bead rolls into the light. A trader has been looking for its twin all morning.',
-    { coin: 2 },
-  ],
-  ['A paper twist', 'Anise biscuits. You recognize the baker’s thumbprint in the dough.', { bread: 2 }],
-  [
-    'A little bell',
-    'There is a tiny silver bell caught in the paving. It chimes when you shake it.',
-    { coin: 3 },
-  ],
-  ['A basket of figs', 'A fig has split in the heat. Bees have found it before you.', { bread: 2 }],
-  ['The iron key', 'Someone has gone home with a heavy padlock and no way to open it.', { coin: 2 }],
-]
 const trails = {
   damascus: [
     [-4.73, 2.38, 'between the spice stall and the rugs'],
@@ -126,25 +119,59 @@ const trails = {
 }
 export function findOfDay(g) {
   const day = g.model.day
-  if (g.over || g.story.finds.some((f) => f.day === day)) return null
-  const [title, line, reward] = objects[(g.seed + day) % 7]
+  if (g.night || g.over || day >= 7 || g.story.finds.some((f) => f.day === day)) return null
+  const list = finds[g.city]
+  const item = list[(g.seed + day) % list.length]
   if (g.urban) {
     const plan = plans[g.city]
     const [id, clue] = plan.clues[day],
       place = plan.stops[id]
-    return { day, title, line, reward, point: [place[1], place[2]], clue }
+    return { day, ...item, point: [place[1], place[2]], clue }
   }
   const [x, z, clue] = trails[g.city][day]
-  return { day, title, line, reward, point: [x, z], clue }
+  return { day, ...item, point: [x, z], clue }
 }
 export function claim(g, keep) {
   const item = findOfDay(g)
   if (!item || g.night) return false
   const delta = keep ? item.reward : { favor: 2 }
-  g.story.finds.push({ day: item.day, title: item.title, keep })
+  g.story.finds.push({ day: item.day, id: item.id, title: item.title, keep })
   for (const [key, n] of Object.entries(delta)) g[key] += n
-  g.log.push([item.day, (keep ? 'Kept ' : 'Returned ') + item.title.toLowerCase(), delta])
+  g.log.push([item.day, item.title + (keep ? ' · Kept' : ' · Returned'), delta])
   return delta
+}
+export function trace(g) {
+  const item = findOfDay(g)
+  if (!item) return false
+  g.story.finds.push({ day: item.day, id: item.id, title: item.title, pending: true })
+  return true
+}
+
+export function findRecord(g, day) {
+  const record = g.story.finds.find((f) => f.day === day)
+  if (!record) return
+  const item = finds[g.city].find((f) => f.id === record.id)
+  if (item) return { record, item, site: plans[g.city].stops[item.stop] }
+}
+
+export function resolveFind(g, day, choice) {
+  const story = findRecord(g, day)
+  if (
+    !story?.record.pending ||
+    g.over ||
+    g.night ||
+    g.urban?.inside != null ||
+    distance(g.pos, point(story.site)) > 2
+  )
+    return false
+  const answer = story.item.choices[choice]
+  if (!answer) return false
+  const [label, delta] = answer
+  story.record.pending = false
+  story.record.choice = choice
+  for (const [key, n] of Object.entries(delta)) g[key] += n
+  g.log.push([g.model.day, story.item.title + ' · ' + label, delta])
+  return true
 }
 export function returnGift(g, i) {
   if (
@@ -239,10 +266,10 @@ export function localNight(g) {
           ['Leave it with the night watch', {}, 0],
         ]
       : [
-          'A bell in the fog',
-          'Out on the water a little bell rings, stops, then rings again. From your window you can just make out a boat carrying two children and a woman with an oar in her lap.',
+          'A voice in the fog',
+          'A child calls out the names of the houses, one by one. The fog is so thick you can barely see the boat. A woman has laid an oar across her knees to listen for an answer.',
           ['Take a lamp to the landing', { favor: 2 }, 9],
-          ['Ring a bell from your room', {}, 0],
+          ['Call out the name of your house', {}, 0],
         ]
   if (g.model.day === 3)
     return east
@@ -264,7 +291,7 @@ export function localNight(g) {
           a
             ? ['Help divide the catch', { bread: 2, favor: 2 }, 8]
             : ['Buy enough for three meals', { coin: -2, bread: 3 }, 0],
-          ['Tell her about the bell', {}, 0],
+          ['Ask who painted the flowers', {}, 0],
         ]
   if (g.model.day === 5)
     return east
@@ -290,7 +317,7 @@ export function localNight(g) {
           'The last crossing',
           b
             ? 'A child from the boat brings the painted oar. Their mother has waited all evening at the market. No one wants to make the crossing.'
-            : 'That little bell is ringing again. A crowd has gathered by the water, haggling over the price of a crossing.',
+            : 'You hear a child calling your house by name. A crowd has gathered by the water, haggling over the price of a crossing.',
           [
             'Pay for a boat for everyone',
             { coin: -2, favor: b ? 4 : 2 },
@@ -318,7 +345,8 @@ const sayings = {
   Potter: 'Two taps for a good jar. If the sound dies on the first tap, leave it where it is.',
   Cobbler:
     'My neighbor left a single shoe for mending. It’s been a week. I hope he’s walking somewhere barefoot.',
-  Muleteer: 'I used to recognize a caravan by its bells. Yesterday six mules came in without a sound.',
+  Muleteer:
+    'My lead mule dislikes the smell of cumin. I can tell you which bundles have it in them from thirty paces.',
   Scribe: 'A man paid me to write one letter three times. He wants a copy to go by each road.',
   'Fish seller': 'I found a gold ring in a mullet once. Now everyone in the house wants to clean the fish.',
   'Rope maker': 'Feel that rough spot. My father would have made me start the whole length again.',
@@ -347,5 +375,6 @@ export function record(g, title) {
     helped: g.helped,
     met: g.met.length,
     found: g.story.finds.length,
+    objects: g.story.finds.filter((f) => f.id).map(({ id, choice }) => ({ id, choice })),
   }
 }

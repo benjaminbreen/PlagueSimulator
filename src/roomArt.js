@@ -595,7 +595,7 @@ function atmosphere(root, p, rand, night) {
     mesh.material.dispose()
   }
 }
-export function buildArt(root, mats, p, east, seed, data, night) {
+export function buildArt(root, mats, p, east, seed, data, night, section) {
   interiorMaterials(mats, east)
   const { w, h, axis, split, lane, roof, court, temple, level } = p
   const rand = random(seed + level * 4242),
@@ -609,13 +609,11 @@ export function buildArt(root, mats, p, east, seed, data, night) {
   const b = new Batch(),
     back = new Batch(),
     front = new Batch(),
-    sides = new Batch(),
-    across = new Batch(),
+    partitions = new Batch(),
     ceiling = new Batch()
   const { jar, lamp } = fixtures(b, east, rand)
   const shade = atmosphere(root, p, random(seed * 39 + 112), night)
-  const groups = [],
-    moving = [],
+  const moving = [],
     shelves = []
   function anim(batch, x, y, z, t) {
     const g = group(root, x, y, z)
@@ -706,11 +704,23 @@ export function buildArt(root, mats, p, east, seed, data, night) {
       }
       B.box(x, 3.553, z, u + 0.15, 0.21, d + 0.15, 0xffecd8, null, 'inlay', [Math.max(u, d) * 0.75, 1])
     }
-    if (!exterior) trim(b, x, 0.122, z, u + 0.04, 0.24, d + 0.04, east ? 0xa68765 : walnut)
+    if (!exterior) {
+      trim(b, x, 0.122, z, u + 0.04, 0.24, d + 0.04, east ? 0xa68765 : walnut)
+      trim(b, x, 0.377, z, u + 0.094, 0.049, d + 0.094, east ? marble : cedar)
+    }
   }
-  for (const wall of p.walls) partition(wall.u > wall.d ? across : sides, wall.x, wall.z, wall.u, wall.d)
+  // Make the threshold legible in the open-front view.
+  for (const s of [-1, 1]) {
+    const span = w - s * axis - 1.01
+    const x = axis + s * (1.01 + span / 2)
+    trim(b, x, 0.124, h, span, 0.251, 0.35, walnut)
+    trim(b, x, 0.27, h, span, 0.065, 0.39, east ? marble : cedar)
+    trim(b, axis + s * 1.04, 0.242, h, 0.25, 0.48, 0.39, cedar)
+  }
+  trim(b, axis, 0.041, h - 0.13, 1.95, 0.088, 0.45, east ? marble : cedar)
+  for (const wall of p.walls) partition(partitions, wall.x, wall.z, wall.u, wall.d)
   for (const { x, z, r, a } of p.arches) {
-    const B = a ? sides : across
+    const B = partitions
     B.local(x, 0, z, a, () => {
       const f = fixtures(B, east, rand),
         spring = r > 1.85 ? 1.95 : 2.17
@@ -878,20 +888,19 @@ export function buildArt(root, mats, p, east, seed, data, night) {
   for (const a of p.stations)
     b.local(a.x, 0, a.z, 0, () => furnish(b, a, p, rand, east, fabric, anim, display))
   for (const lot of shelves) lot.batch.finish(lot.group, mats)
-  for (const B of [b, back, front, sides, across, ceiling]) {
-    const g = group(root)
+  const enclosure = group(root)
+  for (const B of [b, back, front, partitions, ceiling]) {
+    const g = group(B === front || B === ceiling ? enclosure : root)
     B.finish(g, mats, B !== ceiling)
-    groups.push(g)
+    if (B === partitions) section.apply(g)
   }
   return {
-    update(first, top, pos, time, work, day) {
+    update(first, time, work, day) {
       for (const lot of shelves) {
         const left = data.stock[lot.key]
         lot.group.visible = left?.day !== day || left.n > lot.n
       }
-      groups[2].visible = groups[5].visible = first
-      groups[3].visible = first || (!top && Math.abs(pos[0] - axis) < lane - 0.62)
-      groups[4].visible = first || (!top && pos[1] > split + 0.56)
+      enclosure.visible = first
       for (const a of moving) {
         if (a.t === 'pool') a.g.scale.x = 1 + 0.024 * Math.sin(time * 7)
         else if (a.t === 'loom') a.g.position.x = a.x + (work === 'loom' ? 0.768 * Math.sin(time * 7) : -0.59)

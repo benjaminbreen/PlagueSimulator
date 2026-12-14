@@ -79,6 +79,9 @@ export function bakeGround(m) {
     for (const side of [-1, 1])
       for (const end of [-1, 1]) add(...p.at(1.91 * side, 0.838 * end), p.a, 0.16, 0.16, 1, 0.34)
   }
+  for (const [x, z, w, d, a] of m.ramparts ?? []) add(x, z, a, w, d, 0.96, 1.34)
+  for (const [x, z, w, d] of m.soil ?? [])
+    for (const side of [-1, 1]) add(x, z + (side * d) / 2, 0, w, 0.09, 0.63, 0.42)
   for (const [x, z, a] of m.gates ?? [])
     for (const side of [-1, 1]) {
       add(x + 5.03 * side * Math.cos(a), z - 5.03 * side * Math.sin(a), a, 4.64, 5.64)
@@ -97,6 +100,9 @@ export function bakeGround(m) {
       )
     if (kind === 'mosque') {
       local(0, 5.3, 27, 6.21)
+      local(0, -8, 27, 1.03)
+      for (const s of [-1, 1]) for (const j of [-1, 1]) local(s * 13, 5.19 * j, 1.06, 6.75)
+      for (let j = -5; j <= 5; j++) local(j * 2.34, -6.65, 0.54, 0.58, 0.88, 0.44)
       for (let j = -5; j <= 5; j++) local(j * 2.32, 8.52, 0.69, 0.83, 1, 0.57)
     } else if (kind === 'loggia') {
       add(x, z, a, w, d, 0.38, 1.15)

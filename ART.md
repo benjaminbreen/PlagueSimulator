@@ -1,5 +1,31 @@
 # Artwork
 
+## Title screens
+
+Painted retains the original generated paintings. The other three styles use six public-domain reproductions from Wikimedia Commons. The game bundles local WebP copies. The panels crop to fit each screen. Atlas also trims the page margins and the text beneath Venice. CSS fades the top and bottom for legibility. No generative image processing was used on the historical pictures.
+
+These images show how artists pictured people and places at different times. None is a record of either city during the plague of 1348.
+
+### Gallery
+
+- The [Damascus reception](https://commons.wikimedia.org/wiki/File:Anonymous_Venetian_orientalist_painting%2C_The_Reception_of_the_Ambassadors_in_Damascus%27%2C_1511%2C_the_Louvre.jpg) shows a Venetian delegation at the court of the Mamluk governor. The [Louvre catalogue](https://collections.louvre.fr/en/ark%3A/53355/cl010061588) attributes it to an anonymous Venetian painter and dates it to the early sixteenth century.
+- In [Vittore Carpaccio’s scene at Rialto](https://commons.wikimedia.org/wiki/File:Vittore_Carpaccio_-_The_Miracle_of_the_Relic_of_the_Cross_at_the_Ponte_di_Rialto_-_Gallerie_dell%27Accademia_Venice.jpg), the old wooden bridge crosses the canal behind the boats. The [Gallerie dell’Accademia catalogue](https://www.gallerieaccademia.it/opera/miracolo-della-reliquia-della-croce-al-ponte-di-rialto/) dates the painting to 1496.
+- The title uses [Oswald](https://github.com/google/fonts/tree/main/ofl/oswald). The [font license](public/art/OFL-oswald.txt) travels with the game.
+
+### Manuscript
+
+- For Damascus, [riders awaiting a procession](https://commons.wikimedia.org/wiki/File:Yahy%C3%A2_ibn_Mahm%C3%BBd_al-W%C3%A2sit%C3%AE_006.jpg) come from Yahya ibn Mahmud al-Wasiti’s 1237 illustrations to al-Hariri’s *Maqamat*. The choice draws on their clothing and banners. The miniature depicts a literary scene elsewhere.
+- [The Polos leaving Venice](https://commons.wikimedia.org/wiki/File:Fran%C3%A7ais_2810%2C_fol._4%2C_Les_fr%C3%A8res_Polo_quittant_Venise.jpeg) appears in the Bibliothèque nationale de France manuscript Français 2810, [folio 4r](https://gallica.bnf.fr/ark:/12148/btv1b52000858n/f15.item), circa 1410–12.
+- The title uses [Germania One](https://github.com/google/fonts/tree/main/ofl/germaniaone). The game includes its [font license](public/art/OFL-germania.txt).
+
+### Atlas
+
+The [Damascus view](https://commons.wikimedia.org/wiki/File:Damascus_map_1588.jpg) dates to 1588. The [Venice view](https://commons.wikimedia.org/wiki/File:Braun_Venezia_UBHD.jpg) comes from the 1572 first volume of Braun and Hogenberg’s *Civitates orbis terrarum*. Heidelberg University Library holds the 1582 German edition used for this scan. The title uses the existing Archivo font.
+
+The journal drawings and street models are in [plates.js](src/plates.js) and [findModels.js](src/findModels.js).
+
+## Original painted edition
+
 The built-in image generator produced the six original game assets in public/art. They are stored as WebP files. The engine samples the portrait grid and repeats the four material swatches on 3D meshes. The two scene sheets contain six paintings each for the places players visit.
 
 ## damascus.webp

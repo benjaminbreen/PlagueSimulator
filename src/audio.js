@@ -81,7 +81,7 @@ let noise,
   wind,
   water,
   beatTime = 0,
-  chimeTime = 0
+  callTime = 0
 function atmosphere() {
   noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate)
   const samples = noise.getChannelData(0)
@@ -124,7 +124,7 @@ export function streetSound(time, steps, distance, wet, inside, dusk = false, ni
     source.start(t, Math.random() * 3, 0.17)
     beatTime = t + 0.276
   }
-  if (t > chimeTime) {
+  if (t > callTime) {
     if (night) {
       // Calls in the distance, a little farther apart after dark.
       const f = east ? 392 : 329.63
@@ -161,17 +161,29 @@ export function streetSound(time, steps, distance, wet, inside, dusk = false, ni
         o.stop(s + 0.12)
       }
     } else {
-      for (let j = 0; j < 2; j++)
-        for (const [ratio, level] of [
-          [0.5, 0.014],
-          [1, 0.031],
-          [1.2, 0.013],
-          [2.02, 0.009],
-          [2.64, 0.004],
-        ])
-          pluck(293.66 * ratio, t + j * 2.3, level, 6, -0.56)
+      // Two passes of a blade through water, moving along the quay.
+      for (const [delay, pan] of [
+        [0, -0.63],
+        [1.46, -0.19],
+      ]) {
+        const at = t + delay
+        const source = ctx.createBufferSource(),
+          sweep = ctx.createBiquadFilter()
+        const gain = ctx.createGain(),
+          stereo = ctx.createStereoPanner()
+        source.buffer = noise
+        sweep.type = 'bandpass'
+        sweep.frequency.setValueAtTime(1120, at)
+        sweep.frequency.exponentialRampToValueAtTime(260, at + 0.73)
+        stereo.pan.value = pan
+        gain.gain.setValueAtTime(0, at)
+        gain.gain.linearRampToValueAtTime(0.15, at + 0.13)
+        gain.gain.exponentialRampToValueAtTime(0.001, at + 0.85)
+        source.connect(sweep).connect(gain).connect(stereo).connect(bus)
+        source.start(at, Math.random() * 3, 0.86)
+      }
     }
-    chimeTime = t + (night ? 27 : 13) + Math.random() * 15
+    callTime = t + (night ? 27 : 13) + Math.random() * 15
   }
 }
 export function hush() {

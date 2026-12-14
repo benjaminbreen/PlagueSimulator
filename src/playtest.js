@@ -90,7 +90,8 @@ export function setup(world, g, hud) {
   }
   const setHUD = (shown) => document.body.classList.toggle('cleanView', !shown)
   jump(slot)
-  if (params.has('x') && params.has('z')) world.travel(m.constrain([arg('x', 0), arg('z', 0)]), null, 'jump')
+  if (params.has('x') && params.has('z'))
+    world.travel(m.walk.constrain([arg('x', 0), arg('z', 0)]), null, 'jump')
   if (params.get('playtest') === 'room' || params.has('lot')) {
     const k = params.get('building'),
       site = arg('site', null)

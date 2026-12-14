@@ -1,3 +1,4 @@
+import { cutaway } from './cutaway.js'
 import { inspectProp } from './roomArt.js'
 import { streetShutters } from './shutters.js'
 import { handLamp, streetLamps, wayLights, houseCloths } from './lanterns.js'
@@ -16,7 +17,8 @@ import { streetSound, hush } from './audio.js'
 import { findOfDay } from './story.js'
 import { fountain, pigeons, shower } from './ambience.js'
 import * as T from 'three'
-import { Batch, group, vec, materials, texture } from './geometry.js'
+import { findModel } from './findModels.js'
+import { group, vec, materials, texture } from './geometry.js'
 import { streets } from './streets.js'
 import { citizen } from './actors.js'
 import { random } from './simulation.js'
@@ -84,10 +86,9 @@ export function makeWorld(canvas, image, game, events) {
   let room = null,
     companion = null
   const sites = map ? map.stops.map(point) : positions(game.city)
-  const constrain = (p) => (room ? room.constrain(p) : map ? map.constrain(p) : fit(p, game.city))
+  const constrain = (p) => (room ? room.constrain(p) : map ? map.walk.constrain(p) : fit(p, game.city))
   const route = (from, to) =>
-    room ? room.route(from, to) : map ? map.route(from, to) : navigate(from, to, game.city)
-  game.pos = constrain(game.pos)
+    room ? room.route(from, to) : map ? map.walk.route(from, to) : navigate(from, to, game.city)
   const renderer = new T.WebGLRenderer({
     canvas,
     antialias: true,
@@ -133,8 +134,10 @@ export function makeWorld(canvas, image, game, events) {
   sun.shadow.normalBias = 0.023
   sun.shadow.bias = -0.00023
   const outside = group(scene)
-  const city = map ? district(outside, mats, map) : streets(outside, mats, east)
-  const shutters = map ? streetShutters(outside, mats, map, game) : null
+  const section = map ? cutaway() : null
+  const city = map ? district(outside, mats, map, section) : streets(outside, mats, east)
+  game.pos = constrain(game.pos)
+  const shutters = map ? streetShutters(outside, mats, map, game, section) : null
   const { lights, boats, shade = [] } = city
   const water = east || map ? null : canal(outside, false)
   const reflection = map && !east ? lagoon(outside, scene, mats, map, software, boats) : null
@@ -282,24 +285,15 @@ export function makeWorld(canvas, image, game, events) {
       events.damage(room.store.witness + ' spotted you by the window.')
   }
   const token = group(scene)
-  const treasure = new Batch()
-  treasure.lathe(
-    0,
-    0,
-    0,
-    [
-      [0, 0.085],
-      [0.073, 0.176],
-      [0.212, 0.136],
-      [0.28, 0.072],
-      [0.328, 0.119],
-      [0.331, 0],
-    ],
-    0xd28131,
-  )
-  treasure.cyl(0, 0.258, 0, 0.103, 0.112, 0.044, 0x883724)
-  treasure.cyl(0, 0.348, 0, 0.072, 0.076, 0.02, 0xfde29a, 12, null, 'glow')
-  treasure.finish(token, mats)
+  const treasure = group(token)
+  treasure.rotation.y = -0.36
+  function displayFind(item) {
+    if (treasure.name === item.id) return
+    for (const mesh of treasure.children) mesh.geometry.dispose()
+    treasure.clear()
+    treasure.name = item.id
+    findModel(item.id).finish(treasure, mats)
+  }
   shadow(token, 0, 0, 0.674, 0.574)
   const glint = new T.Sprite(halo.clone())
   glint.material.color.set(0xffcd43)
@@ -356,7 +350,7 @@ export function makeWorld(canvas, image, game, events) {
     hero.g.rotation.y = Math.atan2(follow[0] - v.x, follow[1] - v.z)
     if (d <= 1.27) return false
     const t = Math.min(d - 1.24, dt * 3.36) / d
-    const q = map.constrain([mix(v.x, follow[0], t), mix(v.z, follow[1], t)])
+    const q = map.walk.move(pos(), [mix(v.x, follow[0], t), mix(v.z, follow[1], t)])
     v.x = q[0]
     v.z = q[1]
     return true
@@ -381,7 +375,7 @@ export function makeWorld(canvas, image, game, events) {
     game.urban.inside = null
     delete game.urban.indoor
     spin = overhead ? 0 : homeAngle
-    relocate(game.pos)
+    relocate(constrain(game.pos))
     events.change()
   }
   function enter(id, options = {}) {
@@ -390,7 +384,7 @@ export function makeWorld(canvas, image, game, events) {
     const lot = map.lots[id]
     game.urban.inside = id
     game.pos = options.site != null ? point(map.stops[options.site]) : lot.door.slice()
-    room = buildRoom(scene, mats, lot, east, game, clock, events, options)
+    room = buildRoom(scene, mats, lot, east, game, clock, events, options, section)
     const { site, level, kind } = room
     game.urban.indoor = { site, level, kind }
     outside.visible = false
@@ -435,7 +429,7 @@ export function makeWorld(canvas, image, game, events) {
     if (room) leave()
     const across = map.region(p) !== map.region(pos())
     if (how === 'jump' || across || (how === 'auto' && dist(pos(), p) > 19)) {
-      relocate(p)
+      relocate(constrain(p))
       if (across)
         events.travel(
           map.region(p) ? 'You took the ferry to the garden island.' : 'The ferry landed at Rialto.',
@@ -549,7 +543,7 @@ export function makeWorld(canvas, image, game, events) {
         if (game.urban.inside !== a.house.id || room?.site != null) enter(a.house.id)
       } else {
         const q = room ? a.p : (a.draw ?? a.p)
-        const dest = map.constrain([q[0] + 1.02, q[1] + 0.46])
+        const dest = map.walk.constrain([q[0] + 1.02, q[1] + 0.46])
         if (room) leave()
         if (dist(pos(), q) > 2.3) relocate(dest)
         hero.g.rotation.y = Math.atan2(q[0] - pos()[0], q[1] - pos()[1])
@@ -784,7 +778,7 @@ export function makeWorld(canvas, image, game, events) {
       go(p)
       return
     }
-    if (overhead && range > 42 && dist([hit.x, hit.z], p) > 1.4) {
+    if (map && overhead && range > 42 && dist([hit.x, hit.z], p) > 0.1) {
       const plot = map.lots.find((l) => {
         const dx = hit.x - l.x,
           dz = hit.z - l.z
@@ -909,8 +903,10 @@ export function makeWorld(canvas, image, game, events) {
         let xy = pos()
         const n = room ? Math.ceil(dt * 26) : 1,
           step = (dt * (room ? 3.35 : 4.5)) / n
-        for (let j = 0; j < n; j++)
-          xy = constrain([xy[0] + Math.sin(angle) * step, xy[1] + Math.cos(angle) * step])
+        for (let j = 0; j < n; j++) {
+          const next = [xy[0] + Math.sin(angle) * step, xy[1] + Math.cos(angle) * step]
+          xy = map && !room ? map.walk.move(xy, next) : constrain(next)
+        }
         hero.g.position.set(xy[0], 0, xy[1])
         hero.g.rotation.y = angle
       } else {
@@ -938,7 +934,10 @@ export function makeWorld(canvas, image, game, events) {
       find = overview || room || game.night ? null : findOfDay(game)
       if (find && map) find = { ...find, point: sites[map.clues[day][0]] }
       if (find && map && map.region(find.point) !== map.region(pos())) find = null
-      if (find) token.position.set(find.point[0], height(find.point) + 0.043, find.point[1])
+      if (find) {
+        displayFind(find)
+        token.position.set(find.point[0], height(find.point) + 0.043, find.point[1])
+      }
     }
     token.visible = !!find && !room && dist(pos(), find.point) > 0.55
     glint.scale.setScalar(1.1 + 0.26 * Math.sin(time * 4))
@@ -1055,7 +1054,7 @@ export function makeWorld(canvas, image, game, events) {
     camera.updateMatrixWorld()
     prop.update(first, frozen ? 0 : dt)
     if (map) crowd(time, dt)
-    room?.update(first, tilt > 0.65, pos(), time, frozen ? 0 : dt)
+    room?.update(first, time, frozen ? 0 : dt)
     if (map && !room) guide.update(pos(), hero.path, time, range)
     if (map && !room)
       city.update(
@@ -1064,6 +1063,8 @@ export function makeWorld(canvas, image, game, events) {
         time,
         Math.max(east ? 68 : 88, range * (0.78 + camera.aspect * 0.4) + 17),
         phase,
+        first,
+        height(pos()),
       )
     if (map && !room) {
       cloths(time, pos())
@@ -1226,6 +1227,7 @@ export function makeWorld(canvas, image, game, events) {
       shadowTime = time
     }
     renderer.shadowMap.autoUpdate = false
+    section?.update(camera, pos(), height(pos()), range, first, !!room, tilt)
     if (reflection && !room)
       reflection.update(renderer, camera, time, wet, dusk, sun, pos(), moved && rate === 0, night)
     renderer.render(scene, camera)
@@ -1299,6 +1301,11 @@ export function makeWorld(canvas, image, game, events) {
       refresh = true
       overview = isOverview
       frozen = lock
+      if (map && phase !== hour) {
+        map.walk.setHour(hour)
+        if (!room && !map.walk.free(pos())) relocate(constrain(pos()))
+        else if (!room && hero.path.length) hero.path = route(pos(), hero.path.at(-1))
+      }
       if (phase !== hour && (hour === 3 || phase === 3)) phaseNow = hour
       phase = hour
       if (lock || overview) {
@@ -1343,6 +1350,7 @@ export function makeWorld(canvas, image, game, events) {
       hush()
       reflection?.dispose()
       backdrop?.dispose()
+      section?.dispose()
       running = false
       cancelAnimationFrame(raf)
       controls.abort()

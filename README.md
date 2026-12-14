@@ -4,20 +4,30 @@
 
 For offline play, install the dependencies with `npm ci` and run `npm run portable`. Open `release/Plague Simulator V2.html` directly. This single file includes the game, artwork, fonts and music.
 
+## Visual styles
+
+**Manuscript** is the default. **Painted** keeps the original design. Use **Style** next to the sound control to change the pictures and type. **Gallery** pairs two historical paintings, **Manuscript** pairs two illuminated scenes and **Atlas** uses hand-colored city views. All four keep the same choices and controls. Your selection stays in this browser, separate from your saved life.
+
+**Style → About the artwork** gives dates, credits and links to each original scan. The historical pictures come from several centuries. The game includes the images and fonts for offline play. Opening a museum or archive link requires a connection.
+
+You can also choose a style in **How to play** or while paused. For a direct preview, add `?skin=painted`, `?skin=gallery`, `?skin=manuscript` or `?skin=atlas` to the address.
+
 ## Play a life
 
 Choose the spice souk in Damascus or the Rialto waterfront in Venice. Each city offers three lives at a time. Select a portrait to see the trade, household circumstances, starting supplies and a promise. **New lives** draws three more.
 
 Keep your promise and survive seven days. If you draw the Venetian sail mender, for instance, your aunt needs a roof. Get a discarded sail, find thread and sew it at home. Then decide whether to pay porters to fix it in place or haul up the stones yourself.
 
-- Click a person, a sign or the ground. The gold task at bottom left takes you to your next stop. Walking and looking are free.
+- Click a person, a sign or the ground. The task at bottom left takes you to your next stop. Walking and looking are free.
 - Spend three actions a day. Put aside one loaf for supper. If you lack supplies, open the task for a route to more.
 - A person close to you has taken ill. Select their portrait to visit them. Two visits on different days guarantee their recovery. The fever can turn as early as the third night.
 - Work at your trade before dusk to take extra orders once per day. Six orders are good and two go wrong. Draw up to four or stop and collect your bonus. One bad order loses the bonus. You keep your wages.
 - **People** lists neighbors. Make a trade to befriend one. From the next day, they may have a gift. Receiving it costs no action.
-- Each morning a new object appears somewhere in the street. Look for the spark or use the clue in the journal. Keep the supplies or return the object for favor. The choice is free.
+- Each morning a new object appears somewhere in the street. Look for the spark or use the clue in the journal. You can keep the reward, return the object for favor or **Follow the clue** to meet someone in town. Each trail has two endings. These visits cost no action. Resume an unfinished clue in the journal on any remaining day of the week.
 - Risk accumulates until nightfall. Fever costs two health when it starts and one for each of the next three nights. Rest at home or buy a bed at the apothecary. At zero health the life ends.
 - After your promise, a household can ask for help each day. Visit before dusk ends. The journal records how the people you met fared.
+
+Each city has seven finds. The **Book of lives** collects drawings from your current save and completed lives. Select a drawing to read the story and see its historical source. The descriptions are available offline. Links to collections and publications need an internet connection.
 
 ## Inside buildings
 
@@ -66,7 +76,7 @@ Follow the lights on the paving. **E** starts the walk or knocks when you are cl
 
 Zoom all the way in outdoors to see expressions, then use Q or R to turn around your character. Press 0 to pull back.
 
-In overhead view, movement follows the screen. Click a street to walk there. From high above, click a house roof to walk to its door and go inside. Zoom and view mode are saved with your life.
+In overhead view, movement follows the screen. Click open ground to walk there. You can cross squares, move between stalls and walk along the quays. Nearby houses fade down to their foundations when they block the camera. The stone outline is still a wall. From high above, click a house roof to walk to its door and go inside. Zoom and view mode are saved with your life.
 
 Open **Map** or press **G**. Pick a numbered point or choose a name in the list. **Walk there** follows the red line. **Travel now** skips the walk. Travel costs no action. Short errands from the Places menu use the streets automatically and longer errands jump ahead. Walking with the keys or clicking another point cancels a route.
 
@@ -117,7 +127,9 @@ The project uses JavaScript modules, Three.js, cannon-es and Vite. The asset pro
 | `npm run playtest` | Start Vite and open the souk test |
 | `npm run bench` | Sample the two cities across three seeds |
 | `npm test` | Check the model, jobs, requests, replay, walking, crowds and floor plans |
+| `npm run check:editions` | Check all four styles at seven screen sizes, both cities, saved clues and the object collection |
 | `npm run check:hosted` | Test the production build, both cities, saved rooms and population view in Chromium |
+| `npm run check:navigation` | Walk both markets, orbit a doorway and inspect interior walls in Chromium |
 | `npm run check:playtest` | Build and run the browser test for both cities |
 | `npm run check:interiors` | Check all interior types, object handling and persistent inventory in Chromium |
 | `npm run check:night` | Check both cities after dark, the cameras, sound and the offline save |

@@ -1,3 +1,4 @@
+import { walking, ramparts } from './walking.js'
 import { random, pick } from './simulation.js'
 import { inside, distance, closest, point } from './atlas.js'
 
@@ -261,5 +262,7 @@ export function parcels(m) {
   m.soil = soil
   m.nearHouse = (p) => lots.reduce((a, b) => (!a || distance(p, a.door) > distance(p, b.door) ? b : a), null)
   m.homes = m.stops.map((s) => m.nearHouse(point(s)))
+  if (m.east) m.ramparts = ramparts(m)
+  m.walk = walking(m)
   return m
 }

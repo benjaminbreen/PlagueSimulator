@@ -7,7 +7,7 @@ import { dynamics } from './possessions.js'
 import { distance } from './atlas.js'
 import { cue } from './audio.js'
 
-export function room(parent, mats, lot, east, g, clock, events, options = {}) {
+export function room(parent, mats, lot, east, g, clock, events, options = {}, section) {
   const { site = null, level = 0, kind = sites(east)[site] } = options
   if (site != null) lot = { ...lot, seed: lot.seed + (site + 1) * 7919 }
   const root = group(parent),
@@ -15,7 +15,7 @@ export function room(parent, mats, lot, east, g, clock, events, options = {}) {
   const address = site == null ? 'lot' + lot.id : 'site' + site
   const store = storehouse(g, address)
   const society = household(p, lot, g, clock, store, site)
-  const art = buildArt(root, mats, p, east, lot.seed, store, g.night)
+  const art = buildArt(root, mats, p, east, lot.seed, store, g.night, section)
   let timer = 0,
     work,
     burst = options.burst
@@ -100,7 +100,7 @@ export function room(parent, mats, lot, east, g, clock, events, options = {}) {
     }
     return selected
   }
-  function update(first, top, pos, time, dt) {
+  function update(first, time, dt) {
     if (burst) {
       burst = false
       sim.fragments(p.fromWindow[0], 1.09, p.h - 0.57, true)
@@ -111,7 +111,7 @@ export function room(parent, mats, lot, east, g, clock, events, options = {}) {
     timer = Math.max(0, timer - dt)
     if (!timer) work = null
     const helper = society.present.find((a) => ['loom', 'mill', 'wheel'].includes(a.task.using))
-    art.update(first, top, pos, time, work || helper?.task.using, g.model.day)
+    art.update(first, time, work || helper?.task.using, g.model.day)
     sim.tick(dt)
     for (const [o, m] of models) {
       m.position.copy(o.body.position)

@@ -522,7 +522,7 @@ export function roomUI(g, w, ui) {
       case 'breach': {
         close()
         const lot = m.lots[i]
-        w.travel(m.constrain(lot.at(-lot.w * 0.315, lot.d / 2 + 1.04)), () => {
+        w.travel(m.walk.constrain(lot.at(-lot.w * 0.315, lot.d / 2 + 1.04)), () => {
           const state = storehouse(g, 'lot' + i),
             burst = !state.broken
           state.broken = true

@@ -12,11 +12,13 @@
     "smoke": "node tests/browser.js",
     "playtest": "vite --open /?playtest=souk",
     "bench": "node tests/crowds.js",
+    "check:navigation": "npm run build && node tests/navigation.js",
     "check:playtest": "npm run build && node tests/playtest.js",
     "check:detail": "npm run build && node tests/detail.js",
     "check:art": "npm run build && node tests/looks.js",
     "check:night": "npm run build && npm run portable && node tests/night.js && node tests/eyes.js && node tests/afterhours.js",
     "check:interiors": "npm run build && npm run portable && node tests/interiors.js && node tests/house-tour.js && node tests/house-save.js",
+    "check:editions": "npm run build && node tests/editions.js",
     "check:hosted": "npm run build && node tests/hosted.js"
   },
   "dependencies": {

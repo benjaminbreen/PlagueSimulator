@@ -2,7 +2,7 @@ import { group, tint, tau } from './geometry.js'
 import { sheet, sweep } from './sculpt.js'
 import { random } from './simulation.js'
 
-const bell = (x) => Math.exp(-x * x)
+const gaussian = (x) => Math.exp(-x * x)
 const arch = (x) => Math.max(0, 1 - x * x)
 const blend = (a, b, t) => a + (b - a) * t
 
@@ -72,14 +72,15 @@ export function portrait(
         light = 0.96
       let blush = 0
       if (c > 0) {
-        const socket = bell((dx - eye) / 0.046) * bell((y - 0.138) / 0.025)
-        const ridge = bell((dx - 0.065) / 0.059) * bell((y - 0.18) / 0.017)
-        const bone = bell((dx - 0.096) / 0.042) * bell((y - 0.096) / 0.038)
-        const line = bell((dx - 0.06 + (y - 0.027) * 0.6) / 0.012) * bell((y - 0.043) / 0.037)
+        const socket = gaussian((dx - eye) / 0.046) * gaussian((y - 0.138) / 0.025)
+        const ridge = gaussian((dx - 0.065) / 0.059) * gaussian((y - 0.18) / 0.017)
+        const bone = gaussian((dx - 0.096) / 0.042) * gaussian((y - 0.096) / 0.038)
+        const line = gaussian((dx - 0.06 + (y - 0.027) * 0.6) / 0.012) * gaussian((y - 0.043) / 0.037)
         const nose =
-          bell(x / bridge) * (0.033 * bell((y - 0.12) / 0.051) + (tip - 0.012) * bell((y - 0.089) / 0.021))
-        const wing = bell((dx - flare) / 0.013) * bell((y - 0.078) / 0.011)
-        const muzzle = bell(x / 0.072) * bell((y - 0.026) / 0.036)
+          gaussian(x / bridge) *
+          (0.033 * gaussian((y - 0.12) / 0.051) + (tip - 0.012) * gaussian((y - 0.089) / 0.021))
+        const wing = gaussian((dx - flare) / 0.013) * gaussian((y - 0.078) / 0.011)
+        const muzzle = gaussian(x / 0.072) * gaussian((y - 0.026) / 0.036)
         z +=
           c *
           (0.013 * bone +
@@ -92,15 +93,16 @@ export function portrait(
         light -=
           c *
           age *
-          (0.052 * bell((dx - eye) / 0.042) * bell((y - 0.117) / 0.012) + 0.03 * bell((y - 0.211) / 0.009))
+          (0.052 * gaussian((dx - eye) / 0.042) * gaussian((y - 0.117) / 0.012) +
+            0.03 * gaussian((y - 0.211) / 0.009))
         light +=
           c *
           (0.121 * bone -
             0.39 * socket -
             0.048 * age * line -
-            0.16 * bell((y - 0.065) / 0.007) * bell(x / 0.044) -
-            0.09 * bell(y / 0.008) * muzzle)
-        blush = 0.169 * bone + 0.12 * wing + 0.054 * bell(x / 0.027) * bell((y - 0.085) / 0.028)
+            0.16 * gaussian((y - 0.065) / 0.007) * gaussian(x / 0.044) -
+            0.09 * gaussian(y / 0.008) * muzzle)
+        blush = 0.169 * bone + 0.12 * wing + 0.054 * gaussian(x / 0.027) * gaussian((y - 0.085) / 0.028)
       }
       hues.push(blush)
       return [x, y, z, light * (0.78 + 0.22 * Math.min(1, (y + 0.08) * 9))]
@@ -120,7 +122,7 @@ export function portrait(
       const d = i % 2 ? 1 : -1,
         x = 0.062 + rand() * 0.048
       const y = 0.091 + 0.012 * (rand() - 0.5)
-      const z = 0.007 + 0.169 * Math.sqrt(1 - (x / 0.161) ** 2) + 0.011 * bell((x - 0.096) / 0.044)
+      const z = 0.007 + 0.169 * Math.sqrt(1 - (x / 0.161) ** 2) + 0.011 * gaussian((x - 0.096) / 0.044)
       b.oval(x * d, y, z, 0.003 + rand() * 0.002, 0.003, 0.002, tint(skin, 0.73))
     }
   }
@@ -351,7 +353,7 @@ export function portrait(
           (u, v) => {
             const t = u * 2 - 1,
               x = t * mouth
-            const len = sign > 0 ? 0.008 + 0.003 * bell((Math.abs(t) - 0.33) / 0.21) : 0.01
+            const len = sign > 0 ? 0.008 + 0.003 * gaussian((Math.abs(t) - 0.33) / 0.21) : 0.01
             const yy = sign === 0 ? 0.003 * (2 * v - 1) : sign * (0.001 + v * len)
             const z =
               0.188 -

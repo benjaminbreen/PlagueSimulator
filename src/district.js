@@ -1,3 +1,5 @@
+import { shopClosed } from './walking.js'
+import { houseCut, cutAttribute, updateCut } from './cutaway.js'
 import { breeze, hearths } from './air.js'
 import { workshop, hasShop } from './workshops.js'
 import { casement } from './bays.js'
@@ -8,7 +10,7 @@ import { frontage } from './facades.js'
 import * as T from 'three'
 import { Batch, vec, tint, group, tau4, tau, texture } from './geometry.js'
 import { random, pick } from './simulation.js'
-import { inside, distance, closest } from './atlas.js'
+import { inside, distance } from './atlas.js'
 import { fixtures } from './streets.js'
 import { monuments, drawBridge, waterfront } from './masonry.js'
 
@@ -52,6 +54,8 @@ function houses(parent, mats, m) {
       .scale(vec(p.w / 6.6, p.stretch, p.d / 6.6))
       .multiply(new T.Matrix4().set(1, p.lean[0], 0, 0, 0, 1, 0, 0, 0, p.lean[1], 1, 0, 0, 0, 0, 1))
       .setPosition(p.x, 0, p.z)
+    p.halfHeight = (p.floors * 3.25 + (m.east ? 0.84 : 2.6)) * p.stretch * 0.5
+    p.radius = Math.hypot(p.w / 2 + 1.45, p.d / 2 + 1.7, p.halfHeight)
     p.shade = new T.Color(p.color)
     const tinted = rng()
     if (!m.east && tinted < 0.22) p.shade.lerp(new T.Color(0x954b37), 0.46)
@@ -138,9 +142,34 @@ function houses(parent, mats, m) {
               b.add(g, 0, 0, 3.3, 1, 1, 1, 0xffffff, null, 'lime')
             }
           })
+        // When the roof is cut away, show a capped section of the
+        // ground floor, with a dark core and dressed stone around the edge.
+        b.box(0, 0.1, 0, 6.74, 0.3, 6.74, 0x674e3c)
+        b.box(0, 0.23, 0, 6.25, 0.062, 6.25, 0x76503b, null, 'stone', [2, 2])
+        if (detailed) {
+          for (let side of [-1, 1]) {
+            b.box(side * 2.869, 0.26, 0, 0.046, 0.019, 5.78, 0xc09765)
+            b.box(0, 0.26, side * 2.869, 5.78, 0.019, 0.046, 0xc09765)
+            for (let k of [-1, 1])
+              b.box(side * 2.73, 0.263, k * 2.73, 0.173, 0.019, 0.173, 0xd2b180, [0, 0.785, 0])
+          }
+          for (let side = 0; side < 4; side++) {
+            b.local(0, 0, 0, side * tau4, () => {
+              for (let j = -3; j <= 3; j++) {
+                if (side === 0 && j === 0) continue
+                const tone = tint(m.east ? 0xe7c494 : 0xf6e1bc, 0.83 + 0.13 * Math.sin(style + side + 2 * j))
+                b.box(j * 0.916, 0.235, 3.212, 0.896, 0.078, 0.348, tone)
+              }
+              b.box(0, 0.23, 2.996, 6.076, 0.083, 0.079, 0x352b26)
+            })
+          }
+          b.box(0, 0.235, 3.23, 0.89, 0.078, 0.37, 0x91552b)
+          for (let j = -2; j <= 2; j++) b.box(j * 0.167, 0.255, 3.25, 0.141, 0.044, 0.066, gold)
+        }
         b.finish(template, mats)
         const meshes = template.children.map((part) => {
           const o = new T.InstancedMesh(part.geometry, part.material, lots.length)
+          cutAttribute(o, lots.length)
           o.receiveShadow = true
           o.castShadow = part.castShadow
           o.frustumCulled = false
@@ -151,45 +180,31 @@ function houses(parent, mats, m) {
         })
         sets.push({ lots, meshes, detailed, last: '' })
       }
-  const eye = new T.Vector3(),
-    frustum = new T.Frustum(),
+  const frustum = new T.Frustum(),
     vp = new T.Matrix4(),
     ball = new T.Sphere(vec(), 9)
-  return (pos, camera, limit) => {
+  return (pos, camera, limit, first, y) => {
     vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     frustum.setFromProjectionMatrix(vp)
-    eye.copy(camera.position)
-    const dx = eye.x - pos[0],
-      dz = eye.z - pos[1]
     for (const p of all) {
       p.onScreen = false
-      const radius = p.close ? 20.5 : 18.5
-      p.close = eye.y < 37 && (p.x - pos[0]) ** 2 + (p.z - pos[1]) ** 2 < radius * radius
+      const radius = p.close ? 24 : 21
+      p.close =
+        camera.position.y < (p.close ? 42 : 36) && (p.x - pos[0]) ** 2 + (p.z - pos[1]) ** 2 < radius * radius
     }
     for (const set of sets) {
       const visible = []
       for (const p of set.lots) {
         const d2 = (p.x - pos[0]) ** 2 + (p.z - pos[1]) ** 2
-        if (d2 > limit ** 2 || p.close !== set.detailed) continue
-        ball.center.set(p.x, p.floors * 1.62, p.z)
+        if (d2 > (limit + p.radius) ** 2 || p.close !== set.detailed) continue
+        ball.center.set(p.x, p.halfHeight, p.z)
+        ball.radius = p.radius
         if (!frustum.intersectsSphere(ball)) continue
-        // Slab test against the segment between the person and the lens.
-        let near = 0,
-          far = Math.min(1, (p.floors * 3.25 * p.stretch + 2.33) / eye.y)
-        for (const [axis, r] of [
-          [p.u, p.w / 2 + 0.7],
-          [p.v, p.d / 2 + 0.72],
-        ]) {
-          const v = dx * axis[0] + dz * axis[1] || 1e-7
-          const delta = (p.x - pos[0]) * axis[0] + (p.z - pos[1]) * axis[1]
-          near = Math.max(near, delta / v - r / Math.abs(v))
-          far = Math.min(far, delta / v + r / Math.abs(v))
-        }
-        if (near > far) {
-          p.onScreen = true
-          visible.push(p)
-        }
+        p.cut = first ? 0 : houseCut(p, pos, camera.position, y + 1.1)
+        p.onScreen = true
+        visible.push(p)
       }
+      for (const mesh of set.meshes) updateCut(mesh, visible)
       const key = visible.map((p) => p.id).join()
       if (key === set.last && set.initialized) continue
       set.last = key
@@ -207,7 +222,8 @@ function houses(parent, mats, m) {
     }
   }
 }
-function tree(b, x, z, s, rand, fruit = false) {
+function tree(m, b, x, z, s, rand, fruit = false) {
+  m.walk.post(x, z, 0.05 * s)
   b.cyl(x, s * 0.35, z, 0.068 * s, 0.036 * s, s * 0.71, 0x704025, 6)
   for (let i = 0; i < 8; i++) {
     const a = i * 2.4,
@@ -235,13 +251,13 @@ function tree(b, x, z, s, rand, fruit = false) {
   }
 }
 function country(b, m, rand) {
-  const { mill, mid, farm, dock, out, end } = m.fields
+  const { mill, mid } = m.fields
   const f = fixtures(b, m.east, rand)
   for (const [x, z, w, d, type] of m.soil) {
     b.box(x, 0.015, z, w, 0.084, d, type === 'grain' ? 0xbc903a : 0x785237)
     if (type === 'trees' && m.east) {
       for (let i = -1; i <= 1; i++)
-        for (let j of [-1, 1]) tree(b, x + i * w * 0.344, z + j * 2.46, 3.49 + rand(), rand, true)
+        for (let j of [-1, 1]) tree(m, b, x + i * w * 0.344, z + j * 2.46, 3.49 + rand(), rand, true)
     } else {
       for (let i = 0; i < w - 1; i += 1.36) {
         const u = x - w / 2 + i + 0.7
@@ -301,9 +317,9 @@ function country(b, m, rand) {
     b.box(mill[0] - 2, 2.52, mill[1] + 4, 2, 0.2, 0.24, wood)
     b.cyl(mill[0] - 2, 1.9, mill[1] + 4, 0.105, 0.12, 1.64, 0x92633e)
   }
-  for (let p of [mid, dock, end, farm]) {
-    f.jar(p[0] + 2.8, 0.014, p[1] + 2, 1.1, clay)
-    for (let k = 0; k < 3; k++) b.cyl(p[0] - 2.4, 0.19 + 0.383 * k, p[1] + 2, 0.47, 0.46, 0.367, 0xc99958, 9)
+  for (const [x, z, jar] of m.supplies) {
+    if (jar) f.jar(x, 0.014, z, 1.1, clay)
+    else for (let k = 0; k < 3; k++) b.cyl(x, 0.19 + 0.383 * k, z, 0.47, 0.46, 0.367, 0xc99958, 9)
   }
   // Grass in the margins, with clusters of small flowers by the paths.
   for (let k = 0; k < 950; k++) {
@@ -333,7 +349,7 @@ function country(b, m, rand) {
       m.soil.every(([u, v, w, d]) => Math.abs(x - u) > w / 2 + 1.5 || Math.abs(z - v) > d / 2 + 1.5) &&
       m.lots.every((h) => distance([h.x, h.z], [x, z]) > 6)
     )
-      tree(b, x, z, rand() * 2 + 2.6, rand, true)
+      tree(m, b, x, z, rand() * 2 + 2.6, rand, true)
   }
 }
 function terrain(parent, mats, m, rand) {
@@ -539,10 +555,11 @@ function terrain(parent, mats, m, rand) {
   for (const paving of walks.values()) paving.finish(parent, mats, false)
   b.finish(parent, mats, false)
 }
-export function district(parent, mats, m) {
+export function district(parent, mats, m, cutaway) {
   const rand = random(m.seed + 161)
   terrain(parent, mats, m, rand)
   contactShadows(mats, m)
+  parent = group(parent)
   const homes = houses(parent, mats, m)
   const seconds = breeze(mats),
     smoke = hearths(parent, m)
@@ -550,61 +567,56 @@ export function district(parent, mats, m) {
     boats = [],
     lights = []
   // Large assemblies are partitioned so distant alleys incur no draw cost.
-  function chunk(x, z, r, fn, cut = 0) {
+  function chunk(x, z, r, fn) {
     const obj = group(parent, x, 0, z),
       b = new Batch()
     const fx = fixtures(b, m.east, rand)
     fn(b, fx)
     b.finish(obj, mats)
-    parts.push({ x, z, r, obj, cut })
+    parts.push({ x, z, r, obj })
     return obj
   }
   const streetColor = [0x225d6b, 0xb43723, 0xc46f19, 0x86273d, 0x374e87]
   for (let [i, p] of m.stalls.entries()) {
-    chunk(
-      p.x,
-      p.z,
-      4,
-      (b, f) =>
-        b.local(0, 0, 0, p.a, () => {
-          f.stall(0, 0, 0, streetColor[(i + 1) % 5], p.kind)
-          if (m.east) b.box(0, 0.008, 1.35, 3.16, 0.03, 1.21, 0xffdab7, null, 'rug')
-          f.jar(-1.92, 0.014, 0.03, 1.49, clay)
-          f.crate(1.28, -0.45, 0.94)
-          for (let k = 0; k < 3; k++) f.jar(1 + k * 0.31, 0.94, -0.45, 0.54, k % 2 ? 0x9c3a19 : 0x308078)
-          // A rail with hanging samples, weighted at the selvedge.
-          b.rod([-1.91, 2.667, -0.838], [1.91, 2.667, -0.838], 0.048, wood)
-          for (let k = 0; k < 5; k++) {
-            const c = pick(rand, streetColor),
-              length = 1.134 + 0.303 * Math.cos(31 * i + 8 * k)
-            const sample = (u, v) => {
-              const wave = Math.sin(13 * u + 2 * v + k)
-              return [
-                (k - 2) * 0.55 + (u - 0.5) * 0.522,
-                2.665 - v * length + 0.034 * wave * v,
-                -0.79 + 0.053 * wave + 0.088 * v,
-                0.83 + 0.234 * wave,
-                u,
-                v,
-              ]
-            }
-            sheet(b, 8, 4, sample, c, { reverse: true, material: 'linen' })
-            for (const start of [0.831, 0.894])
-              sheet(
-                b,
-                8,
-                1,
-                (u, v) => {
-                  const a = sample(u, start + v * 0.026)
-                  a[2] += 0.009
-                  return a
-                },
-                ivory,
-                { reverse: true, material: 'linen' },
-              )
+    chunk(p.x, p.z, 4, (b, f) =>
+      b.local(0, 0, 0, p.a, () => {
+        f.stall(0, 0, 0, streetColor[(i + 1) % 5], p.kind)
+        if (m.east) b.box(0, 0.008, 1.35, 3.16, 0.03, 1.21, 0xffdab7, null, 'rug')
+        f.jar(-1.92, 0.014, 0.03, 1.49, clay)
+        f.crate(1.28, -0.45, 0.94)
+        for (let k = 0; k < 3; k++) f.jar(1 + k * 0.31, 0.94, -0.45, 0.54, k % 2 ? 0x9c3a19 : 0x308078)
+        // A rail with hanging samples, weighted at the selvedge.
+        b.rod([-1.91, 2.667, -0.838], [1.91, 2.667, -0.838], 0.048, wood)
+        for (let k = 0; k < 5; k++) {
+          const c = pick(rand, streetColor),
+            length = 1.134 + 0.303 * Math.cos(31 * i + 8 * k)
+          const sample = (u, v) => {
+            const wave = Math.sin(13 * u + 2 * v + k)
+            return [
+              (k - 2) * 0.55 + (u - 0.5) * 0.522,
+              2.665 - v * length + 0.034 * wave * v,
+              -0.79 + 0.053 * wave + 0.088 * v,
+              0.83 + 0.234 * wave,
+              u,
+              v,
+            ]
           }
-        }),
-      1.76,
+          sheet(b, 8, 4, sample, c, { reverse: true, material: 'linen' })
+          for (const start of [0.831, 0.894])
+            sheet(
+              b,
+              8,
+              1,
+              (u, v) => {
+                const a = sample(u, start + v * 0.026)
+                a[2] += 0.009
+                return a
+              },
+              ivory,
+              { reverse: true, material: 'linen' },
+            )
+        }
+      }),
     )
     lights.push([p.x, 1.87, p.z])
   }
@@ -740,7 +752,6 @@ export function district(parent, mats, m) {
           b.ball(x, y - 1.044, w, 0.118, 0.238, 0.118, gold)
         }),
       )
-      shade.userData.high = true
       const light = [-4.43, 3.012, z + 0.27]
       light.source = shade
       lights.push(light)
@@ -748,70 +759,43 @@ export function district(parent, mats, m) {
   }
   for (const p of m.lots) {
     const [x, z] = p.door
-    chunk(
-      x,
-      z,
-      4,
-      (b) => {
+    chunk(x, z, 4, (b) => {
+      b.frame.copy(p.transform)
+      b.frame.elements[12] -= x
+      b.frame.elements[14] -= z
+      workshop(b, p, m.east)
+    }).userData.lot = p
+    // At dusk the counters fold up and goods go inside.
+    if (p.counter) {
+      const closed = chunk(x, z, 4, (b) => {
         b.frame.copy(p.transform)
         b.frame.elements[12] -= x
         b.frame.elements[14] -= z
-        workshop(b, p, m.east)
-      },
-      1.4,
-    ).userData.lot = p
-    // At dusk the counters fold up and goods go inside.
-    if (p.counter) {
-      const closed = chunk(
-        x,
-        z,
-        4,
-        (b) => {
-          b.frame.copy(p.transform)
-          b.frame.elements[12] -= x
-          b.frame.elements[14] -= z
-          for (let i = -4; i <= 4; i++)
-            b.box(
-              2.193 + i * 0.161,
-              1.487,
-              3.445,
-              0.154,
-              1.812,
-              0.09,
-              tint(0x814a29, 0.91 + 0.076 * Math.sin(p.id + i)),
-            )
-          for (const h of [0.766, 1.478, 2.189]) b.box(2.193, h, 3.517, 1.551, 0.094, 0.078, wood)
-          b.box(2.193, 1.481, 3.582, 0.139, 0.287, 0.055, 0x33272a)
-        },
-        1.4,
-      )
+        for (let i = -4; i <= 4; i++)
+          b.box(
+            2.193 + i * 0.161,
+            1.487,
+            3.445,
+            0.154,
+            1.812,
+            0.09,
+            tint(0x814a29, 0.91 + 0.076 * Math.sin(p.id + i)),
+          )
+        for (const h of [0.766, 1.478, 2.189]) b.box(2.193, h, 3.517, 1.551, 0.094, 0.078, wood)
+        b.box(2.193, 1.481, 3.582, 0.139, 0.287, 0.055, 0x33272a)
+      })
       closed.userData = { lot: p, closed: true }
     }
   }
   for (const spec of m.landmarks) monuments(chunk, spec, m.east)
   if (m.east) {
-    for (let i = 1; i < m.walls.length; i++) {
-      const p = m.walls[i - 1],
-        q = m.walls[i],
-        d = distance(p, q)
-      const n = Math.ceil(d / 10)
-      for (let j = 0; j < n; j++) {
-        const r = (j + 0.5) / n,
-          x = p[0] + (q[0] - p[0]) * r,
-          z = p[1] + (q[1] - p[1]) * r
-        if (m.gates.some((g) => distance([x, z], g) < 7)) continue
-        chunk(
-          x,
-          z,
-          8,
-          (b) =>
-            b.local(0, 0, 0, Math.atan2(p[1] - q[1], q[0] - p[0]), () => {
-              b.box(0, 2.8, 0, d / n + 0.1, 5.6, 1.83, 0xcaad8b, null, 'stone', [2, 1])
-              for (let k = -3; k <= 3; k++) b.box((k * d) / n / 7, 5.97, 0, 0.856, 0.78, 1.79, 0xcfaca0)
-            }),
-          3.61,
-        )
-      }
+    for (const [x, z, w, d, a] of m.ramparts) {
+      chunk(x, z, 8, (b) =>
+        b.local(0, 0, 0, a, () => {
+          b.box(0, 2.8, 0, w, 5.6, d, 0xcaad8b, null, 'stone', [2, 1])
+          for (let k = -3; k <= 3; k++) b.box((k * (w - 0.1)) / 7, 5.97, 0, 0.856, 0.78, 1.79, 0xcfaca0)
+        }),
+      )
     }
     for (const [x, z, a] of m.gates) monuments(chunk, [x === 155 ? 'eastGate' : 'gate', x, z, 10, 4, a], true)
   } else {
@@ -842,64 +826,34 @@ export function district(parent, mats, m) {
         m.lots.concat(m.blocks).every((p) => distance([x, z], [p.x, p.z]) > 5.2) &&
         m.landmarks.every(([k, u, v, w, d]) => distance([x, z], [u, v]) > Math.max(w, d) * 0.64)
       )
-        tree(b, x, z, 3 + rand() * 2, rand)
+        tree(m, b, x, z, 3 + rand() * 2, rand)
     }
   })
-  const canopy = parts.pop().obj
+  parts.pop()
+  for (const { obj } of parts) if (obj.userData.lot) for (const mesh of obj.children) cutAttribute(mesh)
+  cutaway.apply(parent)
   return {
     lights,
     boats,
-    update(pos, camera, time, limit, hour) {
-      homes(pos, camera, limit)
+    update(pos, camera, time, limit, hour, first, y) {
+      homes(pos, camera, limit, first, y)
       seconds.value = time
       mats.screen.emissiveIntensity = hour < 2 ? 0.044 : 0.37
       smoke(pos, camera, time, hour)
       countryObj.visible = pos[0] > start[0] - limit
-      canopy.visible = !m.field(pos)
       if (wheel) wheel.rotation.x = time * 0.53
-      const q = [camera.position.x, camera.position.z]
-      for (let p of parts) {
-        const d = Math.hypot(p.x - pos[0], p.z - pos[1])
-        p.obj.visible = d < limit + p.r && !(p.cut === 1.4 && (d > 29 || camera.position.y > 44))
-        const { lot, closed } = p.obj.userData
-        if (
-          lot &&
-          (!lot.onScreen ||
-            (lot.counter && Boolean(closed) !== (hour === 3 || (hour === 2 && lot.id % 3 !== 0))))
-        ) {
-          p.obj.visible = false
-          continue
-        }
-        if (p.obj.userData.high) {
-          const sight = closest([p.x, p.z], pos, q)
-          const t = distance(pos, sight) / Math.max(0.001, distance(pos, q))
-          if (
-            Math.abs(p.z - sight[1]) < 1.71 &&
-            Math.abs(p.x - sight[0]) < 6.4 &&
-            1.68 + t * (camera.position.y - 1.68) < 5.45 &&
-            t > 0.02
-          )
-            p.obj.visible = false
-          if (Math.abs(pos[1] - p.z) < 1.72 && Math.abs(pos[0] - p.x) < 6.43 && camera.position.y > 3.37)
-            p.obj.visible = false
-        }
-        if (!p.obj.visible || d > 30 || camera.position.y > 30) continue
-        const bounds = p.obj.userData.wall
-        if (bounds) {
-          const sample = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]
-          p.obj.visible = !sample.some((t) => {
-            const x = pos[0] + t * (q[0] - pos[0]),
-              z = pos[1] + t * (q[1] - pos[1])
-            return (
-              x > bounds[0] - 0.68 && x < bounds[2] + 0.68 && z > bounds[1] - 0.58 && z < bounds[3] + 0.58
-            )
-          })
-          continue
-        }
-        if (!p.cut || lot) continue
-        const xy = [p.x, p.z]
-        const onSight = closest(xy, pos, q)
-        if (distance(onSight, xy) < p.cut && distance(onSight, pos) > 0.39) p.obj.visible = false
+      for (const { x, z, r, obj } of parts) {
+        const { lot, closed } = obj.userData
+        if (lot) {
+          const d = Math.hypot(x - pos[0], z - pos[1])
+          const shut = shopClosed(lot, hour)
+          obj.visible =
+            lot.onScreen &&
+            d < (obj.visible ? 40 : 36) &&
+            camera.position.y < (obj.visible ? 53 : 47) &&
+            (!lot.counter || Boolean(closed) === shut)
+          if (obj.visible) for (const mesh of obj.children) updateCut(mesh, lot)
+        } else obj.visible = Math.hypot(x - pos[0], z - pos[1]) < limit + r
       }
     },
   }

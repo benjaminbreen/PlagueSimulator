@@ -221,7 +221,7 @@ export function streetLamps(parent, m, soft) {
       const d = Math.hypot(p.x - here[0], p.z - here[1])
       if (d < 14) active.push([p.x, p.y, p.z])
       if (!lot.onScreen || !lot.close || d >= 23) continue
-      const f = Math.min(1, (23 - d) * 0.26) * (0.94 + 0.045 * Math.sin(t * 7 + lot.x))
+      const f = (1 - lot.cut) * Math.min(1, (23 - d) * 0.26) * (0.94 + 0.045 * Math.sin(t * 7 + lot.x))
       halo.setMatrixAt(n, matrix.compose(p, camera.quaternion, sc.setScalar(2.56 * f)))
       v.set(p.x, 0.047, p.z)
       pool.setMatrixAt(n, matrix.compose(v, q, sc.setScalar(6.23 * f)))
@@ -267,7 +267,7 @@ export function wayLights(parent, map, height, soft) {
   }
   function update(here, walk, time, range) {
     if (lot && (!anchor || distance(anchor, here) > 0.58)) {
-      path = map.route(here, lot.door)
+      path = map.walk.route(here, lot.door)
       anchor = here
     }
     const route = walk.length ? walk : path
@@ -361,6 +361,7 @@ export function houseCloths(parent, clock, game) {
     for (const [lot, { members, transform }] of households) {
       if (
         !lot.onScreen ||
+        lot.cut > 0.5 ||
         !lot.close ||
         distance(lot.door, here) > 22.95 ||
         !members.some((p) => p.state === 2)

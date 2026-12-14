@@ -89,7 +89,8 @@ export function prepare(g, m) {
     'bakery',
     'merchant',
   ][g.job]
-  g.pos = m.constrain(g.pos)
+  m.walk.setHour(g.hour)
+  g.pos = m.walk.constrain(g.pos)
   if (!m.lots[g.urban.inside]) g.urban.inside = null
 }
 // Every resident has a stable home and trade. A schedule advances through

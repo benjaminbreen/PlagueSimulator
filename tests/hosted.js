@@ -39,6 +39,7 @@ try {
   const engine = () => [...assets].some((src) => /\/(rendering|physics|world)-.*\.js$/.test(src))
   await page.goto(url.href)
   await page.waitForSelector('.titlepage')
+  assert.equal(await page.locator('html').getAttribute('data-skin'), 'manuscript')
   assert.equal(engine(), false, 'The menu should load independently of the world')
   for (const city of ['venice', 'damascus']) {
     await click(city)

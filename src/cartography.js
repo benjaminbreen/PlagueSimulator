@@ -164,7 +164,7 @@ export function overview(node, world, g, rural, index, choose) {
   const p = g.pos,
     q = point(m.stops[index])
   const start = m.region(p) !== m.region(q) ? point(m.stops[rural ? m.ruralStart : 5]) : p
-  routeLine(ctx, start, m.route(start, q), 2.7 / scale)
+  routeLine(ctx, start, m.walk.route(start, q), 2.7 / scale)
   for (const a of clock.residents) if (a.alive && !a.indoors) dot(ctx, a.p, 1.6 / scale, '#32201a')
   ctx.restore()
   const gradient = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) * 0.7)

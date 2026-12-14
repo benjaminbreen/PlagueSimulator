@@ -4,7 +4,7 @@ import { statuses } from './simulation.js'
 // The speaker is the resident at the door. The patient can be someone
 // else under the same roof. Both IDs refer to the live population.
 const stories = {
-  Weaver: 'I can leave the loom for a day. But if I sleep now, who will hear the bell by the bed?',
+  Weaver: 'I gave him a shuttle to knock against the wall if he needs me. Now he wants the other one.',
   'Soap seller':
     'The oil merchant took back his jars this morning. I saved enough for the lamp, if we trim the wick.',
   Potter: 'I left a whole firing to cool in the kiln. All day I have been listening to the little cracks.',
@@ -15,7 +15,8 @@ const stories = {
     'I wrote the same line three times today. The man waiting for his letter took the pen out of my hand.',
   'Fish seller':
     'We heard the first boats knock together this morning. We were still awake when they came back.',
-  'Rope maker': 'I ran a cord down the stairs to a little bell. You can hear it from the street. Listen.',
+  'Rope maker':
+    'I spliced a loop onto the bed rope so she can pull herself upright. Try it. It takes hardly any strength.',
   Porter: 'Every sack on the quay has a man to look after it. I can hardly find one to sit here for an hour.',
   Tailor: 'I stitched a little pocket into the bed curtain for a cup. It keeps tipping over.',
   Chandler: 'We used to sell the short ends for a penny. Now we burn them all ourselves.',

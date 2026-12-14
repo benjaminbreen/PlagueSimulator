@@ -13,9 +13,10 @@ import {
 import { places } from './lives.js'
 import { icon } from './art.js'
 
+const inks = colors.map((color, i) => 'var(--health-' + i + ', ' + color + ')')
 export const totalLabel = (values) =>
   values
-    .map((v, i) => `<div style="--key:${colors[i]}"><strong>${v}</strong><small>${statuses[i]}</small></div>`)
+    .map((v, i) => `<div style="--key:${inks[i]}"><strong>${v}</strong><small>${statuses[i]}</small></div>`)
     .join('')
 const chart = (data, ref, size, cursor, key = 2, from = 0) => {
   const days = Math.max(42, data.length - 1, ref?.length - 1 || 0)
@@ -27,12 +28,12 @@ const chart = (data, ref, size, cursor, key = 2, from = 0) => {
       )
       .join(' ')
   return `<svg class="chart" viewBox="-3 -4 326 136" role="img" aria-label="Residents by health status since the first day">
-    <path d="M0 2H320M0 56H320M0 110H320" stroke="#eac58638" fill="none"/>
-    ${ref ? `<path d="${path(ref, key)}" fill="none" stroke="#f9ebdc" stroke-width="1.5" stroke-dasharray="3 4"/>` : ''}
-    ${from ? `<path d="M${(from * 320) / days} 0V110" stroke="#eac27c" stroke-width="1" />` : ''}
-    <path d="M${(cursor * 320) / days} 0V110" stroke="#ffffff6e" stroke-dasharray="2 3"/>
-    ${colors.map((color, i) => `<path d="${path(data, i)}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linejoin="round"/><circle cx="${(cursor * 320) / days}" cy="${110 - (data[cursor].counts[i] * 108) / size}" r="2.5" fill="${color}"/>`).join('')}
-    <g fill="#ccbfae" font-size="10"><text x="0" y="129">Day 0</text><text x="160" y="129" text-anchor="middle">${Math.round(days / 2)}</text><text x="320" text-anchor="end" y="129">${days}</text></g>
+    <path d="M0 2H320M0 56H320M0 110H320" stroke="var(--border)" fill="none"/>
+    ${ref ? `<path d="${path(ref, key)}" fill="none" stroke="var(--cream)" stroke-width="1.5" stroke-dasharray="3 4"/>` : ''}
+    ${from ? `<path d="M${(from * 320) / days} 0V110" stroke="var(--gold)" stroke-width="1" />` : ''}
+    <path d="M${(cursor * 320) / days} 0V110" stroke="var(--sub)" stroke-dasharray="2 3"/>
+    ${inks.map((color, i) => `<path d="${path(data, i)}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linejoin="round"/><circle cx="${(cursor * 320) / days}" cy="${110 - (data[cursor].counts[i] * 108) / size}" r="2.5" fill="${color}"/>`).join('')}
+    <g fill="var(--sub)" font-size="10"><text x="0" y="129">Day 0</text><text x="160" y="129" text-anchor="middle">${Math.round(days / 2)}</text><text x="320" text-anchor="end" y="129">${days}</text></g>
     </svg>`
 }
 export function observer(game) {
@@ -107,7 +108,7 @@ export function observer(game) {
           : null
         let since = cursor
         while (since > 0 && m.history[since - 1].states[id] === state) since--
-        return `<div class="row mini"><span>${id === tracked ? '◆ ' : ''}${name || 'No. ' + (id + 1)} · ${places(m.city)[m.people[id].work]}</span><span style="color:${colors[state]}">${statuses[state]} · d${since}</span></div>`
+        return `<div class="row mini"><span>${id === tracked ? '◆ ' : ''}${name || 'No. ' + (id + 1)} · ${places(m.city)[m.people[id].work]}</span><span style="color:${inks[state]}">${statuses[state]} · d${since}</span></div>`
       })
       .join('')}<small>Workplace and first day in current state</small>`
   }
@@ -195,7 +196,7 @@ export function observer(game) {
     m.people.forEach((p, i) => residents[p.home].push(states[i]))
     groups.forEach((node, i) => {
       node.classList.toggle('muted', selected >= 0 && i !== selected)
-      node.innerHTML = `<div class="dots" style="--cols:${Math.ceil(Math.sqrt(residents[i].length * 1.62))}">${residents[i].map((s) => '<i style="background:' + colors[s] + '"></i>').join('')}</div><span>${places(m.city)[i]} · ${zones[i][2]}</span>`
+      node.innerHTML = `<div class="dots" style="--cols:${Math.ceil(Math.sqrt(residents[i].length * 1.62))}">${residents[i].map((s) => '<i style="background:' + inks[s] + '"></i>').join('')}</div><span>${places(m.city)[i]} · ${zones[i][2]}</span>`
     })
   }
   function reset(config = game.model.config, seed = game.model.seed) {

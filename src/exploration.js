@@ -83,7 +83,7 @@ export function exploration(g, w, ui) {
       )
       .join('')
     const dest = point(s)
-    const length = w.map
+    const length = w.map.walk
       .route(g.pos, dest)
       .reduce((r, p, j, list) => r + distance(j ? list[j - 1] : g.pos, p), 0)
     const note = zone
@@ -148,7 +148,7 @@ export function exploration(g, w, ui) {
             m.stops[offer().from][0] +
             '. They pay when you bring it in.”'
           : a.mood === 'feeding the birds'
-            ? '“Come back when the bells are quiet. You can hear every wing.”'
+            ? '“Come back after the porters go home. You can hear every wing.”'
             : a.walking
               ? '“I’m going to ' + a.place + '. You can walk with me.”'
               : '“I have a little time. I promised to ' + a.errand + ' before going home.”'
@@ -273,6 +273,7 @@ export function exploration(g, w, ui) {
         '</h2><p>' +
         s[4] +
         '</p>' +
+        ui.findControls(i) +
         (task ? '<p class="fine">Farm work costs one of today’s three actions.</p>' : '') +
         task +
         (i === offer().from && !u.accepted && !done()

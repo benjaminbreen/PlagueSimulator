@@ -151,8 +151,6 @@ export function animals(parent, mats, map, shadow) {
   return (time, player) => {
     for (let v of flock) {
       const o = v.root
-      o.visible = distance(v.p, player) < 26
-      if (!o.visible) continue
       const t = time + v.phase,
         cycle = t % 24,
         back = cycle >= 12,
@@ -161,6 +159,8 @@ export function animals(parent, mats, map, shadow) {
       const side = v.side + 0.12 * Math.sin(time * 2)
       const x = v.p[0] + along * Math.sin(v.a) + side * Math.cos(v.a),
         z = v.p[1] + along * Math.cos(v.a) - side * Math.sin(v.a)
+      o.visible = Math.hypot(x - player[0], z - player[1]) < (o.visible ? 46 : 40)
+      if (!o.visible) continue
       const moving = walk < 1
       o.position.set(x, 0, z)
       o.rotation.y = v.a + (back ? Math.PI : 0)

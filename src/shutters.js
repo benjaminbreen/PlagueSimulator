@@ -1,9 +1,10 @@
+import { cutAttribute, updateCut } from './cutaway.js'
 import * as T from 'three'
 import { Batch, tint } from './geometry.js'
 
 // The door-side casement belongs to the individual address, even when
 // neighbouring buildings share the same instanced facade.
-export function streetShutters(parent, mats, m, g) {
+export function streetShutters(parent, mats, m, g, section) {
   const shutters = []
   for (const broken of [false, true]) {
     const b = new Batch()
@@ -37,6 +38,8 @@ export function streetShutters(parent, mats, m, g) {
     mesh.castShadow = true
     mesh.receiveShadow = true
     mesh.count = 0
+    cutAttribute(mesh, m.lots.length)
+    section.apply(mesh)
     parent.add(mesh)
     shutters.push(mesh)
   }
@@ -46,6 +49,11 @@ export function streetShutters(parent, mats, m, g) {
   const windowPoint = (lot) => [-2.2, lot.style === 1 || (m.east && lot.style === 3) ? 1.54 : 1.247, 3.488]
   function update() {
     const plots = m.lots.filter((p) => p.onScreen && p.close)
+    for (const [j, mesh] of shutters.entries())
+      updateCut(
+        mesh,
+        plots.filter((p) => Number(!!g.urban.buildings?.['lot' + p.id]?.broken) === j),
+      )
     const key = plots.map((p) => p.id + (g.urban.buildings?.['lot' + p.id]?.broken ? 'b' : '')).join()
     if (last === key) return
     last = key
@@ -64,7 +72,7 @@ export function streetShutters(parent, mats, m, g) {
     let id = -1,
       best = Infinity
     for (const { p, at } of visible) {
-      if (Math.hypot(pos[0] - at.x, pos[1] - at.z) > 8) continue
+      if (p.cut > 0.6 || Math.hypot(pos[0] - at.x, pos[1] - at.z) > 8) continue
       const [u, v, d] = project(at.x, at.y, at.z)
       const r = Math.min(56, Math.max(12, Math.abs(project(at.x, at.y + 0.62, at.z)[1] - v)))
       const delta = Math.hypot(x - u, y - v)
