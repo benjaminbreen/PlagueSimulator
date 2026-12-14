@@ -1,3 +1,4 @@
+import { remember } from './quarter.js'
 import { distance } from './atlas.js'
 import { statuses } from './simulation.js'
 
@@ -135,6 +136,7 @@ export function helpAtDoor(g, clock, index) {
   g.risk += pick.risk
   g.model.people[a.index].support = pick.support
   g.helped++
+  remember(g, a.house, a, 'came by lantern light when we needed help')
   const visit = {
     id: a.index,
     name: a.name,

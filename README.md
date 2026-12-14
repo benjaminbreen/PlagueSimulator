@@ -117,6 +117,16 @@ Residents belong to households and share workplaces. Daily random draws account 
 
 The dates draw on [Ibn Battuta’s account of Damascus](https://sourcebooks.fordham.edu/source/1354ibnbattuta-plague.asp) and [Hannah Barker’s discussion of Venice](https://cpb-us-w2.wpmucdn.com/voices.uchicago.edu/dist/d/2159/files/2021/10/barker_corpses.pdf#page=28). See [Reading the streets in 1348](HISTORY.md) for the evidence behind both maps, the changes in scale and the limits of the reconstruction. The exact start dates, people and their stories are fictional.
 
+## News, invitations and hidden places
+
+Open **People → News and supper invitations** to see who has fallen ill, stopped work or moved in with neighbors. Red dots on the compass mark houses that have stopped work. Dark dots mark vacant houses. The colored cloths are game signals. Dark cloth marks mourning and gold marks a recovery or return.
+
+Give a loaf to someone indoors, help a neighbor or bring back a letter. Check for an invitation the next morning. Visit the house and accept supper there. You keep your bread and wake up under their roof. If someone sees you take or break something, word can reach another house on the next shift. Speak to a resident of the original house to make amends.
+
+In **Journal → Hidden places and letters**, choose a neighborhood. Select a clue to visit the house or the foot of a ladder. Indoors, use **B** to find a vine door or a loose tile. On a roof, step away from the ladder toward the pot with the red ribbon and press **E**. In Venice you can also board a boat on the northern quay. Press **E** during the ride to inspect the parcel under the seat.
+
+You can keep each find, sell the object or bring it to a household. The letters, owners, hiding places, boat ride and social customs in these encounters are fictional. Each object has a museum reference under **Behind the object**.
+
 ## Playtesting
 
 Choose **Playtest this location** from the pause menu or press **F8** while playing. The original life stays saved. The panel lets you change the time, step through a crowd, inspect nearby houses and compare views. Read [PLAYTEST.md](PLAYTEST.md) for quick links, repeatable scenes and test commands.
@@ -140,6 +150,7 @@ The project uses JavaScript modules, Three.js, cannon-es and Vite. The asset pro
 | `npm test` | Check the model, jobs, requests, replay, walking, crowds and floor plans |
 | `npm run check:editions` | Check all four styles at seven screen sizes, both cities, saved clues and the object collection |
 | `npm run check:hosted` | Test the production build, both cities, saved rooms and population view in Chromium |
+| `npm run check:quarter` | Visit hidden courts and roof gardens in both cities, return letters and ride the Venetian boat both ways |
 | `npm run check:traversal` | Climb and descend, jump into water, check losses, swim ashore and dry off in both cities |
 | `npm run check:arcade` | Run and jump, clear a field fence, call a cat and measure market frame rate in both cities |
 | `npm run check:navigation` | Walk both markets, orbit a doorway and inspect interior walls in Chromium |

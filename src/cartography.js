@@ -138,6 +138,10 @@ export function miniMap(world) {
       c.fillRect(-0.84, -0.31, 1.68, 0.62)
       c.restore()
     }
+    for (const lot of clock.quarter.homes.keys()) {
+      if (!lot.status.closed || distance(p, lot.door) > 34) continue
+      dot(c, lot.door, 1.32, lot.status.empty ? '#423247' : '#a4402c', '#fff4da')
+    }
     if (world.cat) dot(c, world.cat.p, 1.16, '#dd672c', '#4a2011')
     c.translate(...p)
     c.rotate(-yaw)

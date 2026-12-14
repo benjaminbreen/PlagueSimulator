@@ -620,7 +620,7 @@ export function buildArt(root, mats, p, east, seed, data, night, section) {
     batch.finish(g, mats)
     moving.push({ g, x, t })
   }
-  const paving = (!level && (east || temple || p.canal || p.grand)) || roof
+  const paving = p.kind === 'garden' || (!level && (east || temple || p.canal || p.grand)) || roof
   if (paving)
     b.box(0, -0.171, 0, 2 * w + 0.26, 0.34, h * 2 + 0.26, east ? 0xf5e4ca : 0xcda98b, null, 'paving', [
       w * 0.39,

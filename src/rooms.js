@@ -1,6 +1,7 @@
+import { gardenArt } from './gardens.js'
 import * as T from 'three'
 import { Batch, group } from './geometry.js'
-import { buildingPlan, sites, storehouse } from './buildings.js'
+import { articles, buildingPlan, sites, storehouse } from './buildings.js'
 import { buildArt, objectArt } from './roomArt.js'
 import { household } from './household.js'
 import { dynamics } from './possessions.js'
@@ -12,10 +13,26 @@ export function room(parent, mats, lot, east, g, clock, events, options = {}, se
   if (site != null) lot = { ...lot, seed: lot.seed + (site + 1) * 7919 }
   const root = group(parent),
     p = buildingPlan(lot, east, kind, level)
-  const address = site == null ? 'lot' + lot.id : 'site' + site
+  const address = kind === 'garden' ? 'garden' + lot.id : site == null ? 'lot' + lot.id : 'site' + site
   const store = storehouse(g, address)
+  if (site == null && !level && kind !== 'garden' && lot.status?.empty) {
+    const kinds = ['silk', 'bowl', 'book', 'jug', 'candle', 'flask']
+    const count = Math.min(kinds.length, 1 + lot.status.left * 2)
+    for (let i = 0; i < count; i++) {
+      const kind = kinds[(i + lot.id) % kinds.length]
+      const [x, z] = p.constrain([
+        p.axis + (i % 2 ? 1 : -1) * (1.08 + i * 0.09),
+        p.h * 0.51 - Math.floor(i / 2) * 1.63,
+      ])
+      p.items.push({ key: 's-left-' + i, kind, x, z, y: articles[kind][2][1] / 2 + 0.01 })
+    }
+  }
+  if (kind === 'garden') {
+    for (const s of p.stations) if (s.type === 'exit') s.label = 'Back to the house'
+  }
   const society = household(p, lot, g, clock, store, site)
   const art = buildArt(root, mats, p, east, lot.seed, store, g.night, section)
+  if (site == null) gardenArt(root, mats, p, lot)
   let timer = 0,
     work,
     burst = options.burst
@@ -104,7 +121,7 @@ export function room(parent, mats, lot, east, g, clock, events, options = {}, se
     if (burst) {
       burst = false
       sim.fragments(p.fromWindow[0], 1.09, p.h - 0.57, true)
-      const seen = society.disturb(p.fromWindow, 14)
+      const seen = society.disturb(p.fromWindow, 14, 'break the shutters')
       events.damage(seen || 'The shutter gives way. You slip inside.')
       cue('wood')
     }

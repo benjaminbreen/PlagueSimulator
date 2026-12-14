@@ -49,7 +49,7 @@ function offset(x, z, a, u, v) {
 }
 
 export function shopClosed(lot, hour) {
-  return hour === 3 || (hour === 2 && lot.id % 3 !== 0)
+  return !!lot.status?.closed || hour === 3 || (hour === 2 && lot.id % 3 !== 0)
 }
 
 export function walking(m) {
@@ -295,8 +295,8 @@ export function walking(m) {
     search ??= pathfinder(m.bounds, free, line)
     return search(p, q)
   }
-  function setHour(next) {
-    if (hour === next) return
+  function setHour(next, force = false) {
+    if (!force && hour === next) return
     hour = next
     search = null
   }

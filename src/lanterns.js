@@ -346,7 +346,9 @@ export function houseCloths(parent, clock, game) {
   const mesh = new T.InstancedMesh(cloth, mat, clock.residents.length)
   mesh.frustumCulled = false
   const ivory = new T.Color(0xfff9dc),
-    teal = new T.Color(0x29d7ce)
+    teal = new T.Color(0x29d7ce),
+    ash = new T.Color(0x453553),
+    gold = new T.Color(0xf9af32)
   parent.add(mesh)
   const households = new Map()
   for (const a of clock.residents) {
@@ -368,11 +370,22 @@ export function houseCloths(parent, clock, game) {
         lot.cut > 0.5 ||
         !lot.close ||
         distance(lot.door, here) > 22.95 ||
-        !members.some((p) => p.state === 2)
+        (!lot.status?.closed && !lot.status?.returned && !lot.status?.better)
       )
         continue
       mesh.setMatrixAt(n, transform)
-      mesh.setColorAt(n++, members.some((p) => p.state === 2 && p.support) ? teal : ivory)
+      mesh.setColorAt(
+        n++,
+        lot.status?.empty
+          ? ash
+          : !lot.status?.ill
+            ? lot.status?.mourning
+              ? ash
+              : gold
+            : members.some((p) => p.state === 2 && p.support)
+              ? teal
+              : ivory,
+      )
     }
     mesh.visible = !!n
     mesh.count = n

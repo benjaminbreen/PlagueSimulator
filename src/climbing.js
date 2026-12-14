@@ -65,6 +65,17 @@ export function traverse(s, walk, p, next) {
       if (!walk.inBounds(q)) return false
       const r = t.surface(q, s.roof, airborne || !walk.free(p))
       if (!r) return airborne && (walk.free(q) || t.clearWater(q) || walk.support(q) > 0)
+      const pots = t.all[r.id]?.pots
+      if (
+        pots &&
+        y < r.y + 0.78 &&
+        pots.some(
+          ([x, z]) =>
+            Math.hypot(q[0] - x, q[1] - z) < 0.56 &&
+            Math.hypot(q[0] - x, q[1] - z) < Math.hypot(p[0] - x, p[1] - z),
+        )
+      )
+        return false
       return !r.blocked && r.y <= y + 0.245 && (airborne || r.y >= y - 0.27)
     }
     const q = slide(p, next, accept)

@@ -1,3 +1,4 @@
+import { streets } from './quarter.js'
 import { random, pick } from './simulation.js'
 import { point, distance, closest } from './atlas.js'
 const eastern = ['Weaver', 'Soap seller', 'Potter', 'Cobbler', 'Muleteer', 'Scribe']
@@ -172,6 +173,7 @@ export function populationClock(m, g) {
     residents.push(actor)
     names.set(index, actor)
   }
+  const quarter = streets(g, residents, m.lots)
   const approaches = places.map((p) => m.edges.filter((e) => distance(closest(p, e.a, e.b), p) < 1))
   function corner(id, rng) {
     const p = places[id],
@@ -196,7 +198,11 @@ export function populationClock(m, g) {
     for (let j = start; j < start + size && j < residents.length; j++) if (ill(j)) return true
     return false
   }
-  const available = (i) => ![2, 4].includes(g.model.people[i].state) && (i % 2 !== 0 || !tending(i))
+  const available = (i) =>
+    !names.get(i)?.stayIn &&
+    !names.get(i)?.calling &&
+    ![2, 4].includes(g.model.people[i].state) &&
+    (i % 2 !== 0 || !tending(i))
   // Place short shifts at opposite ends of actual counters. Reserve each
   // space once. Other traders work the approaches or their own street.
   const stands = m.stalls.filter((s) => distance([s.x, s.z], places[2]) < 16)
@@ -217,13 +223,21 @@ export function populationClock(m, g) {
   function itinerary(a, day, hour) {
     const { index: i, outside, home, shift, jobLine, errand, mood, offset } = a
     const rand = random(g.seed * 19 + i * 31 + day * 607)
-    const companion = names.get(i % 2 ? i - 1 : i + 1)
-    const match = companion && companion.outside === outside && available(i) && available(companion.index)
-    const meet = random(g.seed + 31 * Math.floor(i / 2) + day * 59)
-    const host = names.get(i & ~1)
-    const gathering = pick(meet, host.district) || host.house
-    const rendezvous = match && meet() < 0.41
-    const meal = pick(meet, calls)
+    const companion = names.get(a.friend)
+    const pairId = Math.min(i, a.friend ?? i)
+    const match =
+      companion?.friend === i && companion.outside === outside && available(i) && available(companion.index)
+    const meet = random(g.seed + 31 * pairId + day * 59)
+    const host = names.get(pairId)
+    const gathering =
+      pick(
+        meet,
+        host.district.filter((h) => !h.status?.closed),
+      ) || host.house
+    const rendezvous = match && meet() < (a.bond ? 0.78 : 0.41)
+    const meal = a.bond
+      ? pick(meet, ['Returning a borrowed dish', 'Making plans for supper', 'Sharing a meal'])
+      : pick(meet, calls)
     const shop = outside ? f + farmJobs[a.job][3] : pick(rand, suppliers[a.job])
     const browse = outside
       ? pick(rand, [f, f + 1, f + 2, f + 3, f + 4, f + 5])
@@ -245,13 +259,25 @@ export function populationClock(m, g) {
       : stop(shift, jobLine, 42 + rand() * 35)
     if (a.pitch) Object.assign(work, a.pitch)
     work.trade = true
-    const neighbor = pick(rand, a.district) || a.house
+    const neighbor =
+      pick(
+        rand,
+        a.district.filter((h) => !h.status?.closed),
+      ) || a.house
     const food =
       outside || rand() < 0.25
         ? stop(shop, 'Stopping to ' + errand, 14)
         : frontage(neighbor, 'Stopping to ' + errand, 13 + rand() * 14, (rand() - 0.5) * 3)
     const rest = rendezvous
-      ? { ...frontage(gathering, meal + ' with ' + companion.name, 27, i % 2 ? 0.64 : -0.64), pair: true }
+      ? {
+          ...frontage(
+            gathering,
+            meal + ' with ' + companion.name,
+            a.bond ? 38 : 27,
+            i === pairId ? 0.64 : -0.64,
+          ),
+          pair: true,
+        }
       : stop(
           -1,
           pick(rand, ['Eating with the household', 'Resting in the shade', 'Sharing a pot of lentils']),
@@ -267,6 +293,28 @@ export function populationClock(m, g) {
     const unwell = g.model.people[i].state === 2
     const sickRelative = tending(i)
     if (unwell) return [stop(-1, 'Resting at home', 130, true)]
+    if (a.lodging) return [frontage(a.lodging, 'Staying with ' + a.house.status.hostName, 150, 0, true)]
+    if (a.stayIn)
+      return [
+        stop(
+          -1,
+          sickRelative
+            ? 'Keeping watch at home'
+            : a.workshop?.status?.closed
+              ? 'Waiting for work to resume'
+              : 'Spending the day inside',
+          140,
+          true,
+        ),
+      ]
+    if (a.calling && hour === 2) return [night]
+    if (a.calling && hour < 2)
+      return [
+        origin,
+        food,
+        frontage(a.calling, 'Bringing supper to ' + a.calling.status.patient, 48, 0.48),
+        night,
+      ]
     if (hour === 3) {
       // The late shift stays close to home. A few neighbors carry news
       // between doorsteps. The others stay in until morning.
@@ -307,6 +355,11 @@ export function populationClock(m, g) {
   function refresh() {
     const day = g.model.day,
       hour = g.hour
+    if (quarter.day !== day) {
+      quarter.day = day
+      quarter.closed = quarter.update()
+      m.walk.setHour(hour, true)
+    }
     for (let a of residents) {
       const stops = itinerary(a, day, hour)
       const legs = []
@@ -374,7 +427,7 @@ export function populationClock(m, g) {
           : (dest.look ?? a.offset * 6.28)
       a.partner = null
       if (dest.pair && !move) {
-        const partner = names.get(a.index ^ 1)
+        const partner = names.get(a.friend)
         const other = partner.stops.find((s) => s.pair)
         if (other) {
           a.facing = Math.atan2(other.p[0] - v[0], other.p[1] - v[1])
@@ -390,7 +443,7 @@ export function populationClock(m, g) {
           : move && distance(v, a.home) < 0.1
             ? Math.min(1, (t - leg.begin) * 2.4)
             : 1
-      a.place = dest.house ? a.house.title : (dest.label ?? m.stops[dest.id][0])
+      a.place = dest.house ? (a.lodging || a.house).title : (dest.label ?? m.stops[dest.id][0])
       a.walking = move
       a.indoors = dest.house && !move
       a.alive = g.model.people[a.index].state !== 4
@@ -405,6 +458,6 @@ export function populationClock(m, g) {
   if (g.urban.shift !== last) g.urban.pulse = 0
   g.urban.shift = last
   refresh()
-  return { residents, names, sample }
+  return { residents, names, sample, quarter }
 }
 export const statusLine = (a) => (a ? (a.walking ? 'To ' + a.place : a.activity + ' · ' + a.place) : '')

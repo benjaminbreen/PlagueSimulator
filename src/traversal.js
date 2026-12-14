@@ -145,7 +145,9 @@ export function traversal(m) {
 
   const boats = []
   function hull(x, z, a, scale) {
-    boats.push({ x, z, c: Math.cos(a), s: Math.sin(a), scale })
+    const body = { x, z, c: Math.cos(a), s: Math.sin(a), scale }
+    boats.push(body)
+    return body
   }
   function clearWater(q) {
     if (!walk.openWater(q)) return false

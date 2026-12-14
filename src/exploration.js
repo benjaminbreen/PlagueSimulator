@@ -1,3 +1,6 @@
+import { trailUI } from './trails.js'
+import { neighbors } from './neighbors.js'
+import { remember, news, sign } from './quarter.js'
 import { roomUI } from './roomUI.js'
 import { buildingType, buildings, furnishings } from './buildings.js'
 import { rememberDoor, householdNews, eligible } from './rounds.js'
@@ -42,7 +45,9 @@ export function exploration(g, w, ui) {
     u = g.urban,
     clock = w.clock,
     mini = miniMap(w)
-  const indoor = roomUI(g, w, ui)
+  const social = neighbors(g, w, ui)
+  const trail = trailUI(g, w, ui)
+  const indoor = roomUI(g, w, { ...ui, social, trail })
   const offer = () => u.accepted || shipment(g, m)
   const routeTo = () => (u.accepted ? u.accepted.to : offer().from)
   const done = () => u.orders.includes(g.model.day)
@@ -139,19 +144,21 @@ export function exploration(g, w, ui) {
   function local(id) {
     const a = clock.names.get(id)
     const other = clock.names.get(a.partner)
-    const rumor = a.indoors
-      ? '“Come in. Mind the step by the table.”'
-      : other
-        ? '“Have you met ' + other.name + '? We meet here whenever the day allows.”'
-        : a.outside && !done() && !u.accepted
-          ? '“The next basket for town is waiting at ' +
-            m.stops[offer().from][0] +
-            '. They pay when you bring it in.”'
-          : a.mood === 'feeding the birds'
-            ? '“Come back after the porters go home. You can hear every wing.”'
-            : a.walking
-              ? '“I’m going to ' + a.place + '. You can walk with me.”'
-              : '“I have a little time. I promised to ' + a.errand + ' before going home.”'
+    const rumor = a.lodging
+      ? '“It’s strange waking up in someone else’s house.”'
+      : a.indoors
+        ? '“Come in. Mind the step by the table.”'
+        : other
+          ? '“Have you met ' + other.name + '? We meet here whenever the day allows.”'
+          : a.outside && !done() && !u.accepted
+            ? '“The next basket for town is waiting at ' +
+              m.stops[offer().from][0] +
+              '. They pay when you bring it in.”'
+            : a.mood === 'feeding the birds'
+              ? '“Come back after the porters go home. You can hear every wing.”'
+              : a.walking
+                ? '“I’m going to ' + a.place + '. You can walk with me.”'
+                : '“I have a little time. I promised to ' + a.errand + ' before going home.”'
     show(
       '<div class="identity">' +
         portrait(a.face) +
@@ -163,7 +170,7 @@ export function exploration(g, w, ui) {
         (householdNews(g, a) || rumor) +
         '</p>' +
         routine(id) +
-        button('doorstep', 'Visit the household', 'wide', a.house.id) +
+        button('doorstep', 'Visit the household', 'wide', (a.lodging || a.house).id) +
         button('chart', 'Open map', 'wide', a.outside ? m.ruralStart + 1 : a.shift),
       'resident',
     )
@@ -172,7 +179,7 @@ export function exploration(g, w, ui) {
     const a = clock.names.get(id)
     if (!a) return ''
     const names = a.stops
-      .map((s) => (s.house ? 'Home' : (s.label ?? m.stops[s.id][0])))
+      .map((s) => (s.house ? a.lodging?.title || 'Home' : (s.label ?? m.stops[s.id][0])))
       .filter((n, i, list) => list.indexOf(n) === i)
     return (
       '<div class="routecard"><b>' +
@@ -180,12 +187,13 @@ export function exploration(g, w, ui) {
       '</b><small>' +
       names.join(' → ') +
       '</small></div>' +
+      social.meet(a) +
       (a.indoors ? '' : button('company', icon('group') + ' Walk with ' + a.name, 'wide', id)) +
       (a.partner == null ? '' : button('talk', 'Meet ' + clock.names.get(a.partner).name, 'wide', a.partner))
     )
   }
   function desk() {
-    if (u.inside == null) return
+    if (u.inside == null || w.room?.kind === 'garden') return
     const lot = m.lots[u.inside]
     const home = lot === m.homes[0]
     const [title, text] =
@@ -195,7 +203,7 @@ export function exploration(g, w, ui) {
             'The little flasks are wrapped in straw. One has a bright thread of cobalt running through the rim.',
           ]
         : furnishings[lot.kit]
-    const who = clock.residents.filter((p) => p.house === lot && p.alive)
+    const who = clock.residents.filter((p) => (p.lodging || p.house) === lot && p.alive)
     const needs = who.find((a) => eligible(g, a.index))
     const lives = who
       .map((p) =>
@@ -223,13 +231,17 @@ export function exploration(g, w, ui) {
         text +
         '</p>' +
         stats() +
-        (offer
-          ? '<p class="fine">You have already helped a household today.</p>'
-          : button(
-              'errand',
-              lot.kit % 2 ? 'Fold the linen · +1 favor' : 'Set out the dishes · +1 bread',
-              'wide primary',
-            )) +
+        (lot.status && news(lot.status) ? '<p>' + news(lot.status) + '</p>' : '') +
+        social.house(lot) +
+        (lot.status?.empty
+          ? button('quarter', 'Where did they go?', 'wide')
+          : offer
+            ? '<p class="fine">You have already helped a household today.</p>'
+            : button(
+                'errand',
+                lot.kit % 2 ? 'Fold the linen · +1 favor' : 'Set out the dishes · +1 bread',
+                'wide primary',
+              )) +
         (needs
           ? u.request === needs.index
             ? '<p class="fine">First stop on tonight’s rounds.</p>'
@@ -297,7 +309,10 @@ export function exploration(g, w, ui) {
       (u.accepted && u.accepted.to === i
         ? button('drop', 'Deliver ' + u.accepted.item + ' · +4 coin · +1 favor', 'wide primary')
         : '') +
-      (i === 5 && !m.east ? button('jump', 'Take the ferry to the gardens', 'wide', m.ruralStart) : '') +
+      (i === 5 && !m.east
+        ? button('goQuay', 'Ride the canal boat', 'wide') +
+          button('jump', 'Take the ferry to the gardens', 'wide', m.ruralStart)
+        : '') +
       indoor.location(i) +
       button('doorstep', i === 0 ? 'Enter your home' : 'Enter a nearby house', 'wide', m.homes[i].id)
     )
@@ -309,6 +324,9 @@ export function exploration(g, w, ui) {
       if (id >= 6)
         return 'Talk to ' + (w.room.society.present.find((a) => a.index === id - 6)?.name || 'resident')
     }
+    if (id === 5002) return 'Look under the seat'
+    if (id >= 5000) return 'Board canal boat'
+    if (id >= 4000) return 'Search the roof garden'
     if (id >= 2000) return 'Enter ' + m.lots[id - 2000].title
     if (id >= 1000) return m.stops[id - 1000][0]
     if (id === -6) return 'Climb ladder'
@@ -320,7 +338,10 @@ export function exploration(g, w, ui) {
     return ''
   }
   function interact(i) {
-    if (w.room && i <= -10) w.examine(w.room.targets()[-i - 10])
+    if (i === 5002) trail.open(trail.boats)
+    else if (i >= 5000) trail.board(i - 5000)
+    else if (i >= 4000) trail.open(m.trails[i - 4000])
+    else if (w.room && i <= -10) w.examine(w.room.targets()[-i - 10])
     else if (w.room && i === -5) indoor.guide()
     else if (i >= 2000) w.enter(i - 2000)
     else if (i >= 1000) w.visit(i - 1000)
@@ -345,7 +366,7 @@ export function exploration(g, w, ui) {
       if (party.textContent !== text) party.textContent = text
     }
     const aim = room ? null : u.accepted ? routeTo() : nextTasks(g)[0]?.[0]
-    if (!room) mini($('#compass'), g.pos, yaw, path, aim)
+    if (!room) mini($('#compass'), p, yaw, path, aim)
     else {
       const ctx = $('#compass').getContext('2d')
       ctx.save()
@@ -385,29 +406,27 @@ export function exploration(g, w, ui) {
     if ($('#streetname').textContent !== name) $('#streetname').textContent = name
     const area = $('#local')
     if (inside) {
-      const state = room.layout + room.level + u.bag.length
+      const state =
+        room.layout + room.level + u.bag.length + '-' + g.model.day + '-' + u.supper?.day + '-' + u.inside
       if (area.dataset.key !== state) {
         area.dataset.key = state
         area.innerHTML =
+          (room.site == null && room.kind !== 'garden' ? social.house(m.lots[u.inside], true) : '') +
           button('floorGuide', 'Explore · ' + (room.level + 1) + '/' + room.count, 'primary') +
           button('pack', 'Satchel · ' + u.bag.length) +
-          (room.site == null && !g.night ? button('desk', 'Household') : '') +
+          (room.site == null && room.kind !== 'garden' && !g.night ? button('desk', 'Household') : '') +
           button('outside', 'Step outside')
       }
     } else {
       const entry = !w.offStreet && distance(p, h.door) < 8.1
-      const key = entry ? h.id : 'none'
+      const key = entry ? h.id + '-' + g.model.day : 'none'
       if (area.dataset.key !== String(key)) {
         area.dataset.key = key
-        const ill =
-          entry && clock.residents.filter((a) => a.house === h && g.model.people[a.index].state === 2).length
+        const state = sign(h.status)
         area.innerHTML = entry
           ? button(
               'doorstep',
-              icon('home', 15) +
-                ' ' +
-                buildings[buildingType(h, m.east)][0] +
-                (ill ? ' · ' + ill + ' ill' : ''),
+              icon('home', 15) + ' ' + buildings[buildingType(h, m.east)][0] + (state ? ' · ' + state : ''),
               '',
               h.id,
             ) + button('shutters', u.buildings?.['lot' + h.id]?.broken ? 'Open window' : 'Shutters', '', h.id)
@@ -449,6 +468,8 @@ export function exploration(g, w, ui) {
     )
   }
   function action(key, i) {
+    if (trail.action(key, i)) return true
+    if (social.action(key, i)) return true
     if (indoor.action(key, i)) return true
     switch (key) {
       case 'atlas': {
@@ -495,6 +516,14 @@ export function exploration(g, w, ui) {
         if (u.inside == null || u.visits.some((v) => v.day === g.model.day)) break
         const lot = m.lots[u.inside],
           delta = lot.kit % 2 ? { favor: 1 } : { bread: 1 }
+        if (lot.status?.empty) break
+        if (lot !== m.homes[0])
+          remember(
+            g,
+            lot,
+            w.room.society.occupants[0],
+            lot.kit % 2 ? 'folded the linen' : 'set out the dishes',
+          )
         reward(g, delta, 'Helped at ' + lot.title)
         u.visits.push({ day: g.model.day, id: u.inside })
         close()
@@ -532,6 +561,7 @@ export function exploration(g, w, ui) {
     controls,
     frame,
     indoor,
+    social,
     action,
     interact,
     nearText,

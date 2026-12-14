@@ -374,7 +374,10 @@ export function record(g, title) {
     friend: p.name,
     helped: g.helped,
     met: g.met.length,
-    found: g.story.finds.length,
-    objects: g.story.finds.filter((f) => f.id).map(({ id, choice }) => ({ id, choice })),
+    found: g.story.finds.length + Object.keys(g.urban?.trail ?? {}).length,
+    objects: [
+      ...g.story.finds.filter((f) => f.id).map(({ id, choice }) => ({ id, choice })),
+      ...Object.values(g.urban?.trail ?? {}).filter((t) => t.id),
+    ],
   }
 }

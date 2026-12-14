@@ -84,7 +84,8 @@ export function hearths(parent, m) {
     let n = 0
     if (camera.position.y < 41 && hour !== 3)
       for (const { p, anchor, offset, strength } of sources) {
-        if (!p.onScreen || p.cut === 1 || Math.hypot(pos[0] - p.x, pos[1] - p.z) > 39) continue
+        if (p.status?.empty || !p.onScreen || p.cut === 1 || Math.hypot(pos[0] - p.x, pos[1] - p.z) > 39)
+          continue
         for (let i = 0; i < 8; i++) {
           const v = (time * 0.162 + i / 8 + offset) % 1
           const s = 0.46 + v * 2.65

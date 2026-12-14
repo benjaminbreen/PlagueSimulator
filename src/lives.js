@@ -583,7 +583,9 @@ export function night(g, index) {
   apply(g, cost)
   g.log.push([g.model.day, label, cost])
   const updates = line ? [line] : []
-  if (g.bread) {
+  if (g.urban?.supper?.day === g.model.day) {
+    updates.push('You ate at ' + g.urban.supper.name + ' and kept your bread.')
+  } else if (g.bread) {
     g.bread--
     updates.push('You ate a loaf.')
   } else {

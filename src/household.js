@@ -1,3 +1,4 @@
+import { witness as report } from './quarter.js'
 import { distance } from './atlas.js'
 import { random, pick } from './simulation.js'
 
@@ -53,7 +54,10 @@ const activities = {
 export function household(plan, lot, g, clock, store, site) {
   const rand = random(lot.seed + 891 + (site ?? 0) * 3271)
   const east = g.city === 'damascus'
-  const local = site == null ? clock.residents.filter((a) => a.house === lot) : []
+  const closed = site == null && lot.status?.closed
+  const empty = plan.kind === 'garden' || (site == null && lot.status?.empty)
+  const local =
+    site == null && !empty ? clock.residents.filter((a) => (a.lodging || a.house) === lot && a.alive) : []
   const names = east
     ? ['Nasir', 'Yusuf', 'Musa', 'Hasan', 'Huda', 'Laila', 'Zahra', 'Mariam']
     : ['Giacomo', 'Andrea', 'Lorenzo', 'Piero', 'Caterina', 'Lucia', 'Maddalena', 'Isabetta']
@@ -61,7 +65,7 @@ export function household(plan, lot, g, clock, store, site) {
     plan.temple ||
     ['khan', 'school', 'gallery', 'hospital', 'citadel', 'fondaco', 'bath', 'exchange'].includes(plan.kind)
   const seller = trade[plan.kind] || 'Householder'
-  const used = new Set(local.map((a) => a.name))
+  const used = new Set(site == null ? clock.residents.filter((a) => a.house === lot).map((a) => a.name) : [])
   const team = Array.from(
     { length: plan.kind === 'gallery' ? 4 : publicHouse || plan.goods || !local.length ? 3 : 2 },
     (_, i) => {
@@ -115,6 +119,7 @@ export function household(plan, lot, g, clock, store, site) {
         : publicHouse
           ? 'Visiting ' + team[0].name
           : 'Cousin of ' + team[0].name
+  if (empty) team.length = 0
   const routes = new Map()
   const floor = plan.level
   const upstairs = plan.count > 1 ? 1 : 0
@@ -147,7 +152,7 @@ export function household(plan, lot, g, clock, store, site) {
     const rest = g.hour === 3
     const family = others()
     const patient = family.find(ill)
-    const open = counters.length && !rest
+    const open = counters.length && !rest && !closed
     const task = Math.floor(time / 22)
     const active = [...team, ...family].filter((a, i) => {
       if (rest && publicHouse && i > 0 && a.indoorOnly) return false
@@ -192,6 +197,9 @@ export function household(plan, lot, g, clock, store, site) {
               ? 'Settling for the night'
               : 'Making the bed'
         gesture = 0
+      } else if (a.lodging) {
+        text = 'Staying here after the death of ' + a.house.status.lostName
+        gesture = 1
       } else if (together) {
         goal = open
           ? [counters[0].x, counters[0].z + 1.21]
@@ -213,6 +221,7 @@ export function household(plan, lot, g, clock, store, site) {
         if (tracked && store.unseen && store.alarmShift === g.urban.shift) {
           store.unseen = false
           store.witness = a.name
+          report(g, lot, a, store.offense || 'break the shutters', site)
           store.trust = Math.max(-4, store.trust - 1)
           g.favor = Math.max(0, g.favor - 1)
         }
@@ -278,7 +287,9 @@ export function household(plan, lot, g, clock, store, site) {
     first = false
     return present
   }
-  function disturb(p, sound = 6) {
+  function disturb(p, sound = 6, deed = 'break something') {
+    if (empty) return ''
+    store.offense = deed
     const witness = present.find(
       (a) => a.draw && distance(p, a.draw) < Math.min(7, sound) && plan.line(p, a.draw),
     )
@@ -297,6 +308,7 @@ export function household(plan, lot, g, clock, store, site) {
         : 'Someone heard the noise.'
     store.trust = Math.max(-4, store.trust - 1)
     store.witness = witness.name
+    report(g, lot, witness, deed, site)
     g.favor = Math.max(0, g.favor - 1)
     return witness.name + ' noticed. Your welcome here has cooled.'
   }
@@ -305,7 +317,12 @@ export function household(plan, lot, g, clock, store, site) {
     investigate = store.noise
   }
   return {
+    closed,
+    empty,
     members,
+    calm() {
+      alert = 0
+    },
     team,
     disturb,
     whereabouts,

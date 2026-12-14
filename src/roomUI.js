@@ -1,3 +1,4 @@
+import { remember, rumor, news } from './quarter.js'
 import { articles, buildings, buildingType, sites, storehouse } from './buildings.js'
 const floorName = (i) => ['Ground floor', 'First floor', 'Second floor', 'Third floor'][i]
 const jobs = {
@@ -62,6 +63,8 @@ export function roomUI(g, w, ui) {
     packIndex,
     menuTargets = []
   const publicSites = sites(m.east)
+  const welcome = () => u.memories?.[w.room.site == null ? 'lot' + u.inside : 'site' + w.room.site]
+  const gossip = () => rumor(g, welcome())
   const mine = () => w.room.site == null && m.lots[u.inside] === m.homes[0]
   const own = (o) => o.owned || mine()
   const finish = (text) => {
@@ -87,6 +90,7 @@ export function roomUI(g, w, ui) {
     const kinds = new Map()
     const dist = (lot) => Math.hypot(lot.door[0] - g.pos[0], lot.door[1] - g.pos[1])
     for (const lot of m.lots) {
+      if (lot.status?.closed) continue
       const k = buildingType(lot, m.east)
       if (!kinds.has(k) || dist(lot) < dist(kinds.get(k))) kinds.set(k, lot)
     }
@@ -140,7 +144,13 @@ export function roomUI(g, w, ui) {
         '</div>' +
         (things ? badge('Loose objects') + '<div class="roomslist">' + things + '</div>' : '') +
         (people ? badge('Here now') + '<div class="roomslist">' + people + '</div>' : '') +
-        (r.site == null && !g.night ? button('desk', 'Household requests', 'wide') : '') +
+        (r.site == null && r.kind !== 'garden' ? ui.social.house(m.lots[u.inside]) : '') +
+        (r.site == null && r.kind !== 'garden' && news(m.lots[u.inside]?.status)
+          ? hint(news(m.lots[u.inside].status))
+          : '') +
+        (r.site == null && r.kind !== 'garden' && !g.night
+          ? button('desk', 'Household requests', 'wide')
+          : '') +
         button('pack', 'Satchel · ' + bag.length + '/8', 'wide'),
       'housePanel',
     )
@@ -191,13 +201,10 @@ export function roomUI(g, w, ui) {
         '. ' +
         a.task.text +
         '.</p>' +
-        hint(
-          s.trust < 0
-            ? 'Word has spread about what ' + s.witness + ' saw.'
-            : s.trust > 0
-              ? 'You are welcome here.'
-              : 'They are still getting to know you.',
-        ) +
+        (s.trust < 0 && !welcome()?.report
+          ? hint('The household remembers what ' + s.witness + ' saw. Sharing food may help.')
+          : '') +
+        ui.social.meet(a, m.lots[u.inside], r.site) +
         (a.task.serves != null && !g.night ? button('trade', 'Ask to trade', 'wide primary') : '') +
         (!a.indoorOnly && !g.night
           ? button('normalTalk', 'Talk about the neighborhood', 'wide', a.index)
@@ -217,11 +224,20 @@ export function roomUI(g, w, ui) {
   function choices(o) {
     const r = w.room,
       k = o.goods
+    if (r.society.closed) return hint(news(m.lots[u.inside]?.status) + ' Trade has stopped.')
+    if (gossip())
+      return hint(
+        'The seller heard what happened at ' +
+          gossip().name +
+          '’s house and will not trade until you make amends.',
+      )
     if (g.night) return hint('The shutters are closed for the night.')
     const seller = r.society.present.find((a) => a.task.serves === o.id)
     if (!seller || r.society.alarm || Math.hypot(seller.draw[0] - o.x, seller.draw[1] - o.z) > 2.4)
       return hint('The attendant is away from this counter. Try again in a moment.')
-    if (r.store.trust < 0) return hint('The seller won’t trade with you. Sharing food may help.')
+    if (r.store.trust < 0 && !welcome()?.report)
+      return hint('The seller won’t trade with you. Sharing food may help.')
+    if (welcome()?.report) return hint('Speak to the seller to make amends before you trade.')
     const stock = remain(o).n
     if (!stock)
       return (
@@ -244,6 +260,18 @@ export function roomUI(g, w, ui) {
   function object(o) {
     const r = w.room
     if (!r || !o) return
+    if (o.type === 'letter') return ui.trail.open(o.trail)
+    if (o.type === 'vine') {
+      close()
+      w.enter(u.inside, { kind: 'garden' })
+      notify('The vine door closes behind you. Look beyond the pool.')
+      return
+    }
+    if (o.type === 'exit' && r.kind === 'garden') {
+      close()
+      w.enter(u.inside, { fromCourt: true })
+      return
+    }
     target = o
     packIndex = null
     const i = r.level
@@ -273,7 +301,7 @@ export function roomUI(g, w, ui) {
     else if (o.goods) text = choices(o)
     else if (jobs[o.type]) {
       const [verb, , k] = jobs[o.type]
-      const bonus = u.labour !== g.model.day && !g.night
+      const bonus = u.labour !== g.model.day && !g.night && !r.society.empty
       text =
         button(
           'operate',
@@ -285,7 +313,9 @@ export function roomUI(g, w, ui) {
             ? 'Your first task each day earns a reward.'
             : g.night
               ? 'Work after dark earns no pay.'
-              : 'You’ve earned today’s reward. You can still use this station.',
+              : r.society.empty
+                ? 'There’s nobody here to pay for work.'
+                : 'You’ve earned today’s reward. You can still use this station.',
         )
     }
     show(
@@ -304,7 +334,8 @@ export function roomUI(g, w, ui) {
     const held = packIndex != null
     const k = held ? bag[packIndex] : o?.kind
     const remove = () => (held ? bag.splice(packIndex, 1) : r.sim.remove(o))
-    const notice = () => (!held && !own(o) ? r.society.disturb(w.diagnostics().pos) : '')
+    const notice = () =>
+      !held && !own(o) ? r.society.disturb(w.diagnostics().pos, 6, 'take the ' + name(k).toLowerCase()) : ''
     switch (key) {
       case 'directory':
         directory()
@@ -336,6 +367,7 @@ export function roomUI(g, w, ui) {
           g.bread--
           s.trust = Math.min(4, s.trust + 2)
           s.shared = person.name
+          remember(g, m.lots[u.inside], person, 'shared your bread', r.site)
           finish(
             person.name +
               ' saves half for ' +
@@ -365,6 +397,7 @@ export function roomUI(g, w, ui) {
           g.coin -= s.debt
           s.debt = 0
           s.trust++
+          remember(g, m.lots[u.inside], person, 'settled your account', r.site)
           finish('Your account is settled.')
         }
         break
@@ -379,6 +412,18 @@ export function roomUI(g, w, ui) {
       case 'purchase':
       case 'credit':
       case 'sellGoods': {
+        if (
+          r.society.closed ||
+          welcome()?.report ||
+          gossip() ||
+          r.society.alarm ||
+          s.trust < 0 ||
+          g.night ||
+          !r.society.present.some((a) => a.task.serves === o.id)
+        ) {
+          finish('The shop is closed.')
+          break
+        }
         const state = remain(o),
           cost = articles[o.goods][1]
         if (key === 'sellGoods') {
@@ -403,7 +448,7 @@ export function roomUI(g, w, ui) {
       }
       case 'operate': {
         const [, text, k] = jobs[o.type]
-        const bonus = u.labour !== g.model.day && !g.night
+        const bonus = u.labour !== g.model.day && !g.night && !r.society.empty
         if (bonus && k && !add(k)) {
           finish(full)
           break
@@ -411,6 +456,7 @@ export function roomUI(g, w, ui) {
         if (bonus) {
           if (!k) g.favor++
           s.trust++
+          if (!mine()) remember(g, m.lots[u.inside], r.society.team[0], 'helped here with the work', r.site)
           u.labour = g.model.day
         }
         r.operate(o.type)

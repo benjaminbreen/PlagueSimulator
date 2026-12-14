@@ -1023,6 +1023,18 @@ export function citizen(scene, mats, face, player = false, variation = 0, job = 
         }
       }
     }
+    if (gesture === 3) {
+      // The stern oar pivots at the rower's hip. Reach on the return,
+      // then let the shoulders turn together on the long stroke.
+      const sweep = Math.sin(t * 4)
+      spine.rotation.x = 0.13 + 0.08 * Math.cos(t * 4)
+      spine.rotation.y = 0.19 * sweep
+      head.rotation.y = -0.1 * sweep
+      for (let j = 0; j < 2; j++) {
+        arms[j].rotation.set(-0.62 - 0.29 * sweep + 0.19 * j, -0.47, -0.18)
+        elbows[j].rotation.set(-0.72 + 0.18 * sweep, -0.37, 0.14)
+      }
+    }
     if (actor.shade) actor.shade.position.y = (0.02 - g.position.y) / size
   }
   const actor = { g, animate, head, spine, skin, color, grip: elbows[0], hand: elbows[1], inspect: 0 }

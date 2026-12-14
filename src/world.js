@@ -1,3 +1,6 @@
+import { passage } from './passage.js'
+import { trails } from './trails.js'
+import { roofGardens } from './gardens.js'
 import { spray as playerSpray } from './spray.js'
 import { soak } from './soaking.js'
 import { motion, brush } from './motion.js'
@@ -140,6 +143,9 @@ export function makeWorld(canvas, image, game, events) {
   const section = map ? cutaway() : null
   const city = map ? district(outside, mats, map, section) : streets(outside, mats, east)
   const terrain = map?.walk.terrain
+  if (map) trails(map, game, clock)
+  const gardens = map && roofGardens(outside, mats, map)
+  const ferry = map && !east ? passage(outside, mats, terrain) : null
   const savedStep = game.urban?.traversal
   const restore =
     terrain &&
@@ -284,11 +290,13 @@ export function makeWorld(canvas, image, game, events) {
       }
     } else pose.base = terrain.height(game.pos)
   }
-  const offStreet = () => pose.roof >= 0 || pose.rail >= 0 || !!pose.swim || pose.haul || pose.fall
+  const offStreet = () =>
+    ferry?.active || pose.roof >= 0 || pose.rail >= 0 || !!pose.swim || pose.haul || pose.fall
   const ladder = () => terrain?.ladder(pos(), pose.roof)
   const bank = () => terrain?.bank(pos(), hero.g.rotation.y)
   function traversalAction() {
     if (!map || room || overview || frozen) return false
+    if (ferry?.active) return false
     if (pose.haul || pose.vy) return true
     if (pose.swim) {
       if (!motor.exit(pos(), bank())) events.travel('Swim closer to the bank, then press Space to climb out.')
@@ -307,6 +315,7 @@ export function makeWorld(canvas, image, game, events) {
       refresh = true
       return true
     }
+    if (pose.roof >= 0 && nearest() >= 4000) return false
     return offStreet()
   }
   hero.shade.material = ao.clone()
@@ -422,6 +431,7 @@ export function makeWorld(canvas, image, game, events) {
     return true
   }
   function relocate(p) {
+    ferry?.stop()
     motor.reset()
     if (map) {
       pose.base = height(p)
@@ -462,13 +472,15 @@ export function makeWorld(canvas, image, game, events) {
     game.urban.indoor = { site, level, kind }
     outside.visible = false
     relocate(
-      options.pos
-        ? room.constrain(options.pos)
-        : options.window
-          ? room.fromWindow
-          : level || options.stairs
-            ? room.stairs.at
-            : room.spawn,
+      options.fromCourt
+        ? (room.stations.find((s) => s.type === 'vine')?.at ?? room.spawn)
+        : options.pos
+          ? room.constrain(options.pos)
+          : options.window
+            ? room.fromWindow
+            : level || options.stairs
+              ? room.stairs.at
+              : room.spawn,
     )
     spin = yaw = 0
     hero.g.rotation.y = Math.PI
@@ -488,7 +500,7 @@ export function makeWorld(canvas, image, game, events) {
       const [x, z] = room.coords(item)
       hero.g.rotation.y = Math.atan2(x - pos()[0], z - pos()[1])
       if (first) spin = yaw = hero.g.rotation.y + Math.PI
-      if (item.type === 'exit') leave()
+      if (item.type === 'exit' && room.kind !== 'garden') leave()
       else events.object(item)
     }
     if (dist(pos(), room.approach(item)) < 1.26 && room.line(pos(), room.approach(item))) open()
@@ -613,7 +625,8 @@ export function makeWorld(canvas, image, game, events) {
       const a = clock.names.get(i)
       if (!a?.alive) return
       if (a.indoors) {
-        if (game.urban.inside !== a.house.id || room?.site != null) enter(a.house.id)
+        const address = (a.lodging || a.house).id
+        if (game.urban.inside !== address || room?.site != null || room?.kind === 'garden') enter(address)
       } else {
         const q = room ? a.p : (a.draw ?? a.p)
         const dest = map.walk.constrain([q[0] + 1.02, q[1] + 0.46])
@@ -648,10 +661,19 @@ export function makeWorld(canvas, image, game, events) {
   }
   function nearest() {
     if (!room && terrain) {
+      if (ferry?.active) return 5002
       if (pose.rail >= 0) return -8
       if (pose.haul || pose.fall || pose.vy) return -1
       if (pose.swim) return bank() ? -9 : -1
       if (ladder()) return pose.roof >= 0 ? -7 : -6
+      if (!game.night && pose.roof >= 0) {
+        const t = map.trails.find((t) => t.type === 'roof' && t.lot.id === pose.roof)
+        if (t && dist(pos(), t.pos) < 1.82) return 4000 + t.index
+      }
+      if (ferry && !game.night) {
+        const i = ferry.dock(pos())
+        if (i >= 0) return 5000 + i
+      }
       if (offStreet()) return -1
     }
     if (room) {
@@ -936,7 +958,7 @@ export function makeWorld(canvas, image, game, events) {
       e.preventDefault()
       if (!e.repeat) {
         if (pose.swim) traversalAction()
-        else motor.jump(true)
+        else if (!ferry?.active) motor.jump(true)
       }
       refresh = true
       return
@@ -1000,6 +1022,7 @@ export function makeWorld(canvas, image, game, events) {
     const settled =
       rate === 0 &&
       !keys.size &&
+      !ferry?.active &&
       !motor.active() &&
       (room || !fauna?.active()) &&
       !hero.path.length &&
@@ -1050,17 +1073,23 @@ export function makeWorld(canvas, image, game, events) {
         else walk(hero, dt * (room ? (fast ? 6.55 : 5) : first ? (fast ? 7.9 : 4.9) : fast ? 10.5 : 8.6))
         auto = pos()
       }
-      const result = motor.advance(
-        dt,
-        beforeMove,
-        facing,
-        manual ? Math.sin(angle) : 0,
-        manual ? Math.cos(angle) : 0,
-        fast,
-        map?.walk,
-        room,
-        auto,
-      )
+      const result = ferry?.active
+        ? ferry.advance(dt, pose)
+        : motor.advance(
+            dt,
+            beforeMove,
+            facing,
+            manual ? Math.sin(angle) : 0,
+            manual ? Math.cos(angle) : 0,
+            fast,
+            map?.walk,
+            room,
+            auto,
+          )
+      if (result.arrived) {
+        relocate(result.p)
+        events.travel('Back on the quay. Press E to ride back.')
+      }
       hero.g.position.set(result.p[0], 0, result.p[1])
       hero.g.rotation.y = result.facing
       if (auto && first && result.moving && !drag && !keys.has('q') && !keys.has('r')) {
@@ -1099,8 +1128,8 @@ export function makeWorld(canvas, image, game, events) {
       hero.shade.position.y -= clearance / hero.g.scale.y
       hero.shade.material.opacity = 0.87 / (1 + clearance * 1.35)
       hero.shade.scale.set(1.26 + clearance * 0.28, 0.95 + clearance * 0.25, 1)
-      if (!room) game.pos = result.p
-      else game.urban.indoor.pos = result.p
+      if (room) game.urban.indoor.pos = result.p
+      else if (!ferry?.active) game.pos = result.p
       if (map) {
         game.urban.wet = pose.wet
         if (!room && pose.rail < 0 && !pose.haul && !pose.fall) {
@@ -1132,7 +1161,8 @@ export function makeWorld(canvas, image, game, events) {
     glint.material.opacity = 0.45 + 0.18 * Math.sin(time * 4)
     target.visible = !!hero.path.length && !overview
     hero.g.visible = ring.visible = !overview && !first
-    ring.visible = hero.g.visible && pose.roof < 0 && !pose.swim && pose.rail < 0 && !pose.fall
+    ring.visible =
+      hero.g.visible && !ferry?.active && pose.roof < 0 && !pose.swim && pose.rail < 0 && !pose.fall
     ring.position.set(pos()[0], pose.base + pose.ground + 0.058, pos()[1])
     ring.scale.setScalar(Math.max(1, range * 0.038) + Math.sin(time * 3) * 0.035 + 0.24 * pose.land)
     target.scale.setScalar(Math.max(1, range * 0.046))
@@ -1179,7 +1209,17 @@ export function makeWorld(canvas, image, game, events) {
     tilt = mix(tilt, overhead ? 1 : 0, f)
     range = first
       ? 8
-      : mix(range, room ? (room.range ?? 13.4) * roomZoom * (1 + tilt * 0.13) : overview ? survey : zoom, f)
+      : mix(
+          range,
+          room
+            ? (room.range ?? 13.4) * roomZoom * (1 + tilt * 0.13)
+            : overview
+              ? survey
+              : ferry?.active
+                ? Math.max(zoom, 9)
+                : zoom,
+          f,
+        )
     yaw = mix(
       yaw,
       map
@@ -1254,6 +1294,9 @@ export function makeWorld(canvas, image, game, events) {
     camera.updateMatrixWorld()
     prop.update(first, frozen ? 0 : dt)
     if (map) crowd(time, dt)
+    if (!room) {
+      ferry?.idle(pos(), time)
+    }
     room?.update(first, time, frozen ? 0 : dt)
     if (map && !room) {
       map.occupiedRoof = pose.rail >= 0 ? pose.rail : pose.roof
@@ -1270,6 +1313,7 @@ export function makeWorld(canvas, image, game, events) {
         pose.base + pose.lift,
       )
     if (map && !room) {
+      gardens(pos(), pose.roof)
       cloths(time, pos())
       shutters.update()
     }
@@ -1508,6 +1552,17 @@ export function makeWorld(canvas, image, game, events) {
     },
     leave,
     travel,
+    sail(i) {
+      if (room || offStreet() || game.night || !ferry?.start(pos(), i)) return
+      motor.reset()
+      if (!first && !overhead) spin += Math.atan2(Math.sin(0.36 - spin), Math.cos(0.36 - spin))
+      pose.wet = game.urban.wet ?? 0
+      companion = null
+      callback = null
+      hero.path = []
+      refresh = true
+      events.travel('Press E to look under the seat.')
+    },
     join,
     guide(house) {
       guide?.guide(house)
@@ -1540,6 +1595,7 @@ export function makeWorld(canvas, image, game, events) {
       return offStreet()
     },
     get location() {
+      if (ferry?.active) return 'Grand Canal · Aboard'
       if (pose.swim) return east ? 'Barada River' : 'In the canal'
       if (pose.rail >= 0) return 'On the ladder'
       if (pose.roof >= 0) return east ? 'Roof terrace' : 'Tiled roof'
@@ -1549,8 +1605,11 @@ export function makeWorld(canvas, image, game, events) {
       refresh = true
       overview = isOverview
       frozen = lock
-      if (map && phase !== hour) {
-        map.walk.setHour(hour)
+      if (map && (phase !== hour || game.urban.shift !== game.model.day + '-' + game.hour)) {
+        const dawn = game.urban.shift?.split('-')[0] !== String(game.model.day)
+        clock.sample(0)
+        map.walk.setHour(hour, dawn)
+        if (room && dawn) enter(game.urban.inside, { ...game.urban.indoor, restore: true })
         if (!room && !offStreet() && !pose.vy && !map.walk.free(pos())) relocate(constrain(pos()))
         else if (!room && hero.path.length) hero.path = route(pos(), hero.path.at(-1))
       }

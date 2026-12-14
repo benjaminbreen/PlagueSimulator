@@ -5,6 +5,7 @@ import { stock, hasShop } from './trades.js'
 // Plans are read from the street towards the back, in pairs across the passage.
 // The last pair of strings gives the activities on the residential storey.
 export const buildings = {
+  garden: ['The hidden court', 'bench bench herb fruit', 'bench bench herb fruit'],
   weaver: ['Weaver’s courtyard', 'counter loom kitchen bench', 'bed chest study bed', 'silk'],
   merchant: ['Cloth merchant’s house', 'counter tally cargo loom', 'study bench chest bed', 'silk'],
   palace: ['Merchant palace', 'tally bench cargo chest', 'bench study bed chest', 'silk'],
@@ -180,14 +181,15 @@ export function buildingPlan(lot, east, kind = buildingType(lot, east), level = 
   const grand =
     temple || ['khan', 'palace', 'gallery', 'fondaco', 'hospital', 'citadel', 'school'].includes(kind)
   const count =
-    temple || kind === 'bath'
+    temple || kind === 'bath' || kind === 'garden'
       ? 1
       : kind === 'gallery'
         ? 2
         : Math.max(kind === 'farm' ? 1 : 2, Math.min(4, lot.floors))
   const floor = Math.min(count - 1, Math.max(0, Math.floor(level) || 0))
   const roof = east && floor === count - 1 && floor >= 2 && !grand
-  const court = east && !floor && !temple && !['lodging', 'mill', 'bath'].includes(kind)
+  const court =
+    kind === 'garden' || (east && !floor && !temple && !['lodging', 'mill', 'bath'].includes(kind))
   const canal = !east && !floor && ['merchant', 'palace', 'warehouse', 'fondaco'].includes(kind)
   const modest = ['lodging', 'farm', 'mill', 'press'].includes(kind)
   const w = (grand ? 11.3 : modest ? 8.69 : 9.28) + (lot.w - 5) * 0.28 + rand() * 0.54
@@ -290,8 +292,14 @@ export function buildingPlan(lot, east, kind = buildingType(lot, east), level = 
   if (kind === 'church') station('candlebank', zones[3].x, -h + 2, 3)
   if (!floor) {
     station('exit', ...entry, 4, [1.84, 2.65, 0.38], false)
-    if (!temple) station('window', zones[0].x, h - 0.24, 0, [1.62, 1.84, 0.35], false)
+    if (!temple && kind !== 'garden') station('window', zones[0].x, h - 0.24, 0, [1.62, 1.84, 0.35], false)
     if (canal) station('canal', axis, -h + 0.22, 4, [2.6, 2.88, 0.4], false)
+  }
+  if (kind === 'garden') {
+    boxes.push({ x: axis, z: -h + 1.17, u: 1.78, v: 0.81, d: 1 })
+    for (const s of [-1, 1])
+      for (const j of [-1, 1])
+        boxes.push({ x: axis + s * (lane - 1.02), z: split + j * 2.26, u: 0.66, v: 0.63, d: 0.66 })
   }
   const nav = navigation(w, h, boxes)
   const fromWindow = [zones[0].x, h - 1.3]

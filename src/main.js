@@ -111,7 +111,8 @@ function logLife() {
   const sameLife = (r) => r.seed === life.seed && r.city === life.city && r.promise === life.promise
   // Keep prior discoveries when the same character is replayed.
   for (const old of book.find(sameLife)?.objects ?? []) {
-    if (!life.objects.some((f) => f.id === old.id && f.choice === old.choice)) life.objects.push(old)
+    if (!life.objects.some((f) => f.id === old.id && f.choice === old.choice && f.letter === old.letter))
+      life.objects.push(old)
   }
   book = [life, ...book.filter((r) => !sameLife(r))].slice(0, 80)
   try {
@@ -121,7 +122,11 @@ function logLife() {
 // Reunite finds across completed lives and the current save. Only show
 // outcomes the player has actually chosen.
 function cabinet() {
-  const records = [...book.flatMap((life) => life.objects ?? []), ...(saved?.story.finds ?? [])]
+  const records = [
+    ...book.flatMap((life) => life.objects ?? []),
+    ...(saved?.story.finds ?? []),
+    ...Object.values(saved?.urban?.trail ?? {}),
+  ]
   const known = new Set(records.map((r) => r.id))
   const catalogue = Object.values(finds).flat()
   const total = catalogue.filter((item) => known.has(item.id)).length
@@ -131,6 +136,14 @@ function cabinet() {
         .map((item, index) => {
           if (!known.has(item.id)) return '<span class="missing" aria-label="Undiscovered object"></span>'
           const rows = records.filter((r) => r.id === item.id)
+          const letters = rows.filter((r) => r.letter != null)
+          const found = letters.length
+            ? '<p>' +
+              letters.length +
+              ' found with letters · ' +
+              [...new Set(letters.map((t) => t.district))].join(', ') +
+              '</p>'
+            : ''
           const endings = item.choices.filter((_, i) => rows.some((r) => r.choice === i))
           const text = endings.length
             ? '<p>' +
@@ -140,7 +153,7 @@ function cabinet() {
             : ''
           return `<details class="exhibit" name="archive" style="--slot:${index}">
         <summary title="${item.title}" aria-label="${item.title}">${drawing(item.id)}</summary>
-        <div><h3>${item.title}</h3><p>${item.line}</p>${text}
+        <div><h3>${item.title}</h3>${found}${letters.length === rows.length ? '' : '<p>' + item.line + '</p>'}${text}
         <p class="fine">${item.note} <a href="${item.source}" target="_blank" rel="noopener">View source ↗</a></p></div>
       </details>`
         })
@@ -284,7 +297,12 @@ function checkOn() {
         ? button('visit', 'Go to ' + places(game.city)[p.home] + arrow, 'wide primary', p.home)
         : button('close', 'Return', 'wide')) +
       (world?.clock && p.state !== 4
-        ? button('doorstep', 'Visit ' + p.name + '’s household', 'wide', world.clock.names.get(p.id).house.id)
+        ? button(
+            'doorstep',
+            'Visit ' + p.name + '’s household',
+            'wide',
+            (world.clock.names.get(p.id).lodging || world.clock.names.get(p.id).house).id,
+          )
         : '') +
       button('follow', icon('group') + 'Follow this household in the model', 'wide'),
     'storyPanel',
@@ -405,11 +423,12 @@ function people() {
   show(
     caption('Neighbors · ' + game.met.length + ' befriended') +
       '<h2>The people you know</h2>' +
+      button('quarter', 'News and supper invitations', 'wide') +
       '<p class="fine">A neighbor you help can return the favor from the next morning. Calling on a friend takes no action.</p><div class="contacts">' +
       living
         .map(
           ({ name, job, face, i, gift, dead, friend }) =>
-            `<button data-action="talk" data-index="${i}" ${dead ? 'disabled' : ''}>${portrait(face)}<span>${name}<small>${job} · ${statuses[game.model.people[i].state]}</small><small>${statusLine(world.clock.names.get(i))}</small>${gift ? '<small>Gift waiting</small>' : friend ? '<small>Friend</small>' : ''}</span></button>`,
+            `<button data-action="talk" data-index="${i}" ${dead ? 'disabled' : ''}>${portrait(face)}<span>${name}<small>${job} · ${statuses[game.model.people[i].state]}</small><small>${dead ? 'Remembered by the household' : statusLine(world.clock.names.get(i))}</small>${gift ? '<small>Gift waiting</small>' : friend ? '<small>Friend</small>' : ''}</span></button>`,
         )
         .join('') +
       '</div>',
@@ -507,8 +526,10 @@ function help() {
     <p>Use <b>Map</b> or <b>G</b> for the street plan. Choose city or countryside, then a destination. Walk the route or travel at once. Both are free. The boat from Rialto takes you to the garden island.</p>
     <p>Click the house name at a doorway to explore inside. Click a workbench or press <b>E</b> nearby. <b>B</b> lists rooms, people and objects on your floor. Select stairs to go up or down. <b>I</b> opens your satchel. Fragile objects can shatter on impact. Households remember damage and gifts. You can help a household and carry one basket from the farms to town each day. Talk to someone outside and choose <b>Walk with</b> to follow their rounds. Click the street or use the arrow keys to leave.</p>
     <p>A pale cloth under a house lantern means someone is ill. Turquoise means someone there has received care. Go inside and look around to put that house first on tonight’s list.</p>
+    <p>Open <b>People → News and supper invitations</b> to find a family after a move. A gift, visit or returned letter may earn a place at their table the next day. Accept inside the house. If someone sees you steal, their neighbors can hear about it by the next shift.</p>
+    <p>Under <b>Journal → Hidden places and letters</b> choose a district. Use <b>B</b> to look for a vine door, <b>E</b> beside a ribboned pot or the red pennant on the Venetian quay. Read the letters and decide what to do with the objects.</p>
     <p>After your third action, choose <b>Lantern rounds</b> to walk by night. Follow the lights or travel straight to a door. You can help one household each night. Press <b>E</b> to follow the route or knock, then return for supper. Check your journal for news.</p>
-    <p>Eat one loaf every night or lose two health. Earn favor by helping neighbors. Crowd risks accumulate until nightfall. A fever costs two health the first night and one each of the next three nights. Rest at home or pay for a bed to regain health.</p>
+    <p>Have supper with a neighbor or eat a loaf each night. Hunger costs two health. Earn favor by helping neighbors. Crowd risks accumulate until nightfall. A fever costs two health the first night and one each of the next three nights. Rest at home or pay for a bed to regain health.</p>
     <p>Your sick friend needs care on two different days. Friends can repay favors the next day. Look for the glint of lost property. Keep it, return it or follow the clue for a story. Open <b>Journal</b> to pick up a trail again or read about the original object. These trips take no action.</p>
     <p>Work at your own trade before dusk to try extra orders. You can stop and take the bonus whenever you like. Your ordinary pay is safe.</p>
     <p>In <b>Population model</b>, watch an independent year unfold. Pick a speed or step a day at a time. Select a group of dots to follow a household. Rewind and choose a comparison to explore two versions of the next month. Open it from your journal to explore a copy of your own street.</p>
@@ -524,8 +545,9 @@ function journal() {
     call = letter(game)
   show(
     `${caption(game.name + ' · ' + job.job)}<h2>Journal</h2>
-    ${stats()}<p class="fine">${job.tool}. ${job.perk} Every night costs 1 bread.</p>
+    ${stats()}<p class="fine">${job.tool}. ${job.perk} Set aside 1 bread unless you have accepted supper.</p>
     ${careInfo()}
+    ${button('quarter', 'News and supper invitations', 'wide')}${button('trails', 'Hidden places and letters', 'wide')}
     ${button('directory', 'Open doors · Find a shop or workshop', 'wide')}${explore.invite()}
     <h3>${job.title}</h3><p>${game.settled || job.intro}</p>
     ${job.tasks
@@ -575,7 +597,7 @@ function visits() {
 }
 function listPlaces() {
   show(`${caption(cityName(game.city) + ' · ' + district(game.city))}<h2>Places</h2>
-   ${button('atlas', icon('compass') + ' City & countryside map', 'wide primary')}${button('directory', 'Open doors · Find a shop or workshop', 'wide')}${explore.invite()}
+   ${button('atlas', icon('compass') + ' City & countryside map', 'wide primary')}${button('trails', 'Hidden places and letters', 'wide')}${button('directory', 'Open doors · Find a shop or workshop', 'wide')}${explore.invite()}
    ${places(game.city)
      .map((p, i) =>
        button(
@@ -743,7 +765,7 @@ function npc(i) {
   show(
     `<div class="identity">${portrait(p.face)}<div>${caption(statuses[game.model.people[i].state] + ' · ' + p.job)}<h2>${p.name}</h2></div></div>
     ${explore.routine(i)}<p class="ital">“${data.topic}”</p>${stats()}${returnGift(game, i) ? button('gift', 'Accept gift ' + change(returnGift(game, i)), 'wide primary', i) : optionList()}
-    ${button('doorstep', 'Visit this household', 'wide', world.clock.names.get(i).house.id)}
+    ${button('doorstep', 'Visit this household', 'wide', (world.clock.names.get(i).lodging || world.clock.names.get(i).house).id)}
     ${button('close', 'Take your leave', 'bare mini')}`,
     'place',
   )
@@ -754,7 +776,7 @@ function evening() {
     `${scene([0, 3, 5].includes(game.model.day) ? (game.city === 'venice' ? 5 : 1) : 0, title, 'Night ' + (game.model.day + 1) + ' · ' + cityName(game.city))}<p>${text}</p>${stats()}
     ${opts.map(([label, cost, extra], i) => `<button class="choice" data-action="sleep" data-index="${i}" ${can(game, cost) ? '' : 'disabled'}><span>${label}<small>${change(cost)}${Object.keys(cost).length ? ' · ' : ''}${danger(game.immune || game.fever ? 0 : Math.min(100, game.risk + extra))}</small></span>${arrow}</button>`).join('')}
     ${button('rounds', icon('lantern', 23) + '<span>Lantern rounds<small>' + (served(game) ? 'Walk the streets again' : 'Go out before supper · Help one household') + '</small></span>' + arrow, 'wide watchInvite')}
-    <p class="fine">Supper costs 1 bread. Going hungry costs 2 health. ${game.fever ? 'Your fever will cost 1 health tonight.' : ''}</p>`,
+    <p class="fine">${game.urban.supper?.day === game.model.day ? 'Supper is waiting at ' + game.urban.supper.name + '.' : 'Supper costs 1 bread. Going hungry costs 2 health.'} ${game.fever ? 'Your fever will cost 1 health tonight.' : ''}</p>`,
     'night',
     true,
   )
@@ -975,6 +997,8 @@ async function startGame(observe = false, follow = false) {
       stats,
       place,
       findControls,
+      plate,
+      sourceNote,
       talk(i) {
         if (i === game.story.id && game.model.people[i].state === 2) checkOn()
         else if (i < game.neighbors.length) npc(i)
@@ -1236,6 +1260,7 @@ function action(key, i) {
       const choice = options[i]
       const settled = game.settled
       if (act(game, choice)) {
+        explore.social.helped(choice)
         close()
         hud()
         save()
@@ -1267,6 +1292,11 @@ function action(key, i) {
     case 'sleep': {
       const news = night(game, i)
       if (!news) return
+      const bed = game.urban.supper
+      if (!game.over && bed?.day === game.model.day - 1 && bed.lot != null) {
+        world.clock.sample(0)
+        world.enter(bed.lot)
+      }
       save()
       hud()
       cue('day')
@@ -1274,7 +1304,7 @@ function action(key, i) {
       else
         show(
           `${caption(date(game.city, game.model.day))}<h2>Day ${game.model.day + 1}</h2>
-        <p>${news.join(' ')}</p>${stats()}${button('close', 'Into the street ' + arrow, 'wide primary')}`,
+        <p>${news.join(' ')}</p>${stats()}${explore.social.dawn()}${button('close', (world.room ? 'Start the day' : 'Into the street') + ' ' + arrow, 'wide primary')}`,
           'dawn',
           true,
         )

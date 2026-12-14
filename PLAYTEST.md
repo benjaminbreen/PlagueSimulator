@@ -4,7 +4,12 @@ Run **npm run playtest** to start Vite and open a fresh Damascus life at the sou
 
 | Scene | What to look for |
 | --- | --- |
-| [Asma and Aisha](http://127.0.0.1:5184/?playtest=souk&hour=1&t=14&x=-4.6&z=-37.24&view=eyes&yaw=1.57&look=.087&hide&clean) | Watch the conversation at noon. The pair separate when their break ends |
+| [Maryam and Harun](http://127.0.0.1:5184/?playtest=souk&hour=1&t=14&x=-11&z=6.25&zoom=7&yaw=.14&hide) | Meet the two friends during their midday break |
+| [A vacant house](http://127.0.0.1:5184/?playtest=room&lot=11&seed=443&day=5&hide) | Press B to inspect what the family left. Look for Ivory house under People → News and supper invitations and visit its host |
+| [A hidden court](http://127.0.0.1:5184/?playtest=room&lot=16&seed=443&hide) | Press B and choose Vine door. Walk past the fountain and read the letter |
+| [Damascus roof garden](http://127.0.0.1:5184/?playtest=souk&seed=443&x=1.4914&z=-6.9645&yaw=4.807&zoom=8&hide) | Climb with E. Walk away from the ladder to search the ribboned pot |
+| [Venice roof garden](http://127.0.0.1:5184/?playtest=quay&seed=443&x=-50.1535&z=-34.5317&yaw=4.01&zoom=8&hide) | Climb with E and look for the garden on the tiled roof |
+| [Canal boat](http://127.0.0.1:5184/?playtest=quay&seed=443&x=-35&z=-66.7&hide) | Press E to board, then E again to look under the seat. Check the red pennant at the far landing for the return journey |
 | [Hasan at the market](http://127.0.0.1:5184/?playtest=souk&zoom=1.63&yaw=.27&hide&clean) | Watch an idle blink and turn the camera to see facial depth |
 | [Bianca at the bridge](http://127.0.0.1:5184/?playtest=14&city=venice&seed=2&zoom=1.91&yaw=.17&hide&clean) | Inspect the veil and the line of the jaw |
 | [Jayrun shops](http://127.0.0.1:5184/?playtest=souk&x=35&z=-55.7&view=eyes&yaw=-.88&look=-.2&hide&clean) | Try the same stop at night to see the shutters |
@@ -56,7 +61,8 @@ Run commands from the PlagueSimulatorV2 directory. The browser checks need Playw
 
 | Command | Coverage |
 | --- | --- |
-| `npm run check:interiors` | Build both editions, test trade, craft, saves, shutters, phone controls and all 29 building types |
+| `npm run check:quarter` | Check the news, explore a court and a roof in both cities, take a boat both ways, share a loaf and accept a bed the next day |
+| `npm run check:interiors` | Build both editions, test trade, craft, saves, shutters, phone controls and the building types |
 | `node tests/inside-art.js` | Capture three views using the local server on port 5184 |
 | `npm run bench` | Three 60-second shifts sampled five times a second at four landmarks per city for seeds 443, 19251 and 935 |
 | `npm test` | Schedule persistence, close passes, collision spacing, street boundaries, room access and game rules |
