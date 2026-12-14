@@ -124,6 +124,21 @@ export function miniMap(world) {
         dot(c, q, i === objective ? 2.18 : 1.28, i === objective ? '#ffc55f' : '#115154', '#34180f')
     }
     if (Array.isArray(objective)) dot(c, objective, 1.85, '#ffc355', '#56230b')
+    for (const l of m.walk.terrain.ladders) {
+      if (distance(p, l.foot) > 33) continue
+      c.save()
+      c.translate(...l.foot)
+      c.rotate(-l.facing)
+      c.strokeStyle = '#143b42'
+      c.lineWidth = 0.82
+      c.strokeRect(-1.1, -1.65, 2.2, 3.3)
+      c.fillStyle = '#ffe4a0'
+      c.fillRect(-0.81, -1.34, 1.62, 2.68)
+      c.fillStyle = '#204c51'
+      c.fillRect(-0.84, -0.31, 1.68, 0.62)
+      c.restore()
+    }
+    if (world.cat) dot(c, world.cat.p, 1.16, '#dd672c', '#4a2011')
     c.translate(...p)
     c.rotate(-yaw)
     c.beginPath()

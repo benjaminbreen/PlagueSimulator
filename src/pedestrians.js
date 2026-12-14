@@ -32,6 +32,11 @@ export function pedestrians(m) {
       const k = fresh ? 0 : decay
       a.old = a.draw
       a.draw = fresh ? [x, z] : [x + (a.draw[0] - a.aim[0]) * k, z + (a.draw[1] - a.aim[1]) * k]
+      if (a.recoil > 0 && !fresh) {
+        const s = Math.min(0.09, dt * 3.6) * a.yieldSide * a.recoil
+        a.draw[0] += s * Math.cos(a.yieldAngle)
+        a.draw[1] -= s * Math.sin(a.yieldAngle)
+      }
       if (room && !room.free(a.draw)) a.draw = room.constrain(a.draw)
       a.aim = [x, z]
       a.heading = fresh ? angle : a.heading + turn(angle - a.heading) * (1 - Math.exp(-dt * 8))

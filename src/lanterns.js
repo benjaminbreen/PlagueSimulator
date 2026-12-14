@@ -265,7 +265,11 @@ export function wayLights(parent, map, height, soft) {
     anchor = null
     path = []
   }
-  function update(here, walk, time, range) {
+  function update(here, walk, time, range, away) {
+    if (away) {
+      dots.visible = false
+      return
+    }
     if (lot && (!anchor || distance(anchor, here) > 0.58)) {
       path = map.walk.route(here, lot.door)
       anchor = here

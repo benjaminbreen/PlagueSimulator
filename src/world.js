@@ -1,3 +1,6 @@
+import { spray as playerSpray } from './spray.js'
+import { soak } from './soaking.js'
+import { motion, brush } from './motion.js'
 import { cutaway } from './cutaway.js'
 import { inspectProp } from './roomArt.js'
 import { streetShutters } from './shutters.js'
@@ -13,9 +16,9 @@ import { prepare, populationClock } from './routines.js'
 import { district } from './district.js'
 import { room as buildRoom } from './rooms.js'
 import { bridgeHeight } from './masonry.js'
-import { streetSound, hush } from './audio.js'
+import { streetSound, hush, chirrup } from './audio.js'
 import { findOfDay } from './story.js'
-import { fountain, pigeons, shower } from './ambience.js'
+import { fountain, pigeons, shower, scuffs } from './ambience.js'
 import * as T from 'three'
 import { findModel } from './findModels.js'
 import { group, vec, materials, texture } from './geometry.js'
@@ -136,7 +139,17 @@ export function makeWorld(canvas, image, game, events) {
   const outside = group(scene)
   const section = map ? cutaway() : null
   const city = map ? district(outside, mats, map, section) : streets(outside, mats, east)
-  game.pos = constrain(game.pos)
+  const terrain = map?.walk.terrain
+  const savedStep = game.urban?.traversal
+  const restore =
+    terrain &&
+    game.urban.inside == null &&
+    Array.isArray(savedStep?.p) &&
+    map.walk.inBounds(savedStep.p) &&
+    (savedStep.swim
+      ? terrain.clearWater(savedStep.p)
+      : savedStep.roof >= 0 && terrain.surface(savedStep.p, savedStep.roof, true)?.id === savedStep.roof)
+  game.pos = restore ? savedStep.p.slice() : constrain(game.pos)
   const shutters = map ? streetShutters(outside, mats, map, game, section) : null
   const { lights, boats, shade = [] } = city
   const water = east || map ? null : canal(outside, false)
@@ -221,6 +234,7 @@ export function makeWorld(canvas, image, game, events) {
   )
   scene.add(dust)
   const spray = east ? fountain(map ? group(outside, 0, 0, -57.238) : scene, soft) : null
+  const grit = map ? scuffs(outside, soft) : null
   const fauna = map ? animals(outside, mats, map, shadow) : null
   const square = map ? (east ? [-4, -18] : [-36, -31]) : [0, 0]
   const flock = pigeons(group(outside, square[0], 0, square[1]), mats, rand, shadow)
@@ -255,6 +269,47 @@ export function makeWorld(canvas, image, game, events) {
     return actor
   }
   const hero = spawn(game.face, -1, game.pos)
+  const motor = motion(),
+    pose = motor.state
+  const sprayFX = map ? playerSpray(scene, hero) : null
+  if (terrain) {
+    pose.wet = game.urban.wet ?? 0
+    if (restore) {
+      if (savedStep.swim) {
+        pose.swim = 1
+        pose.base = terrain.waterY
+      } else {
+        pose.roof = savedStep.roof
+        pose.base = terrain.surface(game.pos, pose.roof, true).y
+      }
+    } else pose.base = terrain.height(game.pos)
+  }
+  const offStreet = () => pose.roof >= 0 || pose.rail >= 0 || !!pose.swim || pose.haul || pose.fall
+  const ladder = () => terrain?.ladder(pos(), pose.roof)
+  const bank = () => terrain?.bank(pos(), hero.g.rotation.y)
+  function traversalAction() {
+    if (!map || room || overview || frozen) return false
+    if (pose.haul || pose.vy) return true
+    if (pose.swim) {
+      if (!motor.exit(pos(), bank())) events.travel('Swim closer to the bank, then press Space to climb out.')
+      return true
+    }
+    if (!pose.fall && motor.mount(ladder(), pos())) {
+      const l = terrain.ladders.find((l) => l.id === pose.rail)
+      if (!overhead && !pose.climb) {
+        const a = l.facing + Math.PI + (first ? 0 : 0.59)
+        const delta = a - spin
+        if (first || Math.cos(delta) < 0.42) spin += Math.atan2(Math.sin(delta), Math.cos(delta))
+      }
+      companion = null
+      hero.path = []
+      callback = null
+      refresh = true
+      return true
+    }
+    return offStreet()
+  }
+  hero.shade.material = ao.clone()
   const prop = inspectProp(hero, camera, mats)
   // A cool skylight picks out the edge of a cloak in a shaded lane.
   const rim = new T.DirectionalLight(east ? 0xffedda : 0xc7eaff, 0.65)
@@ -280,7 +335,18 @@ export function makeWorld(canvas, image, game, events) {
     advance = 0
     clock.sample(elapsed)
     const unseen = room?.store.unseen
-    local = street.update(pos(), height, time, elapsed, range, room, companion, camera)
+    local = street.update(
+      pos(),
+      height,
+      time,
+      elapsed,
+      range,
+      room,
+      companion,
+      camera,
+      frozen ? 0 : dt,
+      offStreet(),
+    )
     if (unseen && !room?.store.unseen && room?.store.witness)
       events.damage(room.store.witness + ' spotted you by the window.')
   }
@@ -318,7 +384,7 @@ export function makeWorld(canvas, image, game, events) {
     zoom = map ? (game.urban.zoom ?? baseZoom) : baseZoom,
     yaw = spin,
     range = zoom,
-    focus = vec(...[game.pos[0], 1, game.pos[1] - 1]),
+    focus = vec(game.pos[0], pose.base + 1, game.pos[1] - 1),
     drag,
     callback
   let overview = false,
@@ -356,6 +422,13 @@ export function makeWorld(canvas, image, game, events) {
     return true
   }
   function relocate(p) {
+    motor.reset()
+    if (map) {
+      pose.base = height(p)
+      pose.wet = game.urban.wet ?? 0
+      delete game.urban.traversal
+      sprayFX.clear()
+    }
     prop.clear()
     companion = null
     hero.path = []
@@ -428,7 +501,7 @@ export function makeWorld(canvas, image, game, events) {
   function travel(p, after, how = 'auto') {
     if (room) leave()
     const across = map.region(p) !== map.region(pos())
-    if (how === 'jump' || across || (how === 'auto' && dist(pos(), p) > 19)) {
+    if (offStreet() || how === 'jump' || across || (how === 'auto' && dist(pos(), p) > 19)) {
       relocate(constrain(p))
       if (across)
         events.travel(
@@ -439,7 +512,7 @@ export function makeWorld(canvas, image, game, events) {
   }
   function go(dest, after) {
     companion = null
-    if (overview) return
+    if (overview || offStreet()) return
     hero.path = route(pos(), dest)
     if (map && !room && map.region(pos()) !== map.region(dest)) {
       travel(dest, after, 'jump')
@@ -545,7 +618,7 @@ export function makeWorld(canvas, image, game, events) {
         const q = room ? a.p : (a.draw ?? a.p)
         const dest = map.walk.constrain([q[0] + 1.02, q[1] + 0.46])
         if (room) leave()
-        if (dist(pos(), q) > 2.3) relocate(dest)
+        if (offStreet() || dist(pos(), q) > 2.3) relocate(dest)
         hero.g.rotation.y = Math.atan2(q[0] - pos()[0], q[1] - pos()[1])
       }
       if (first) {
@@ -574,6 +647,13 @@ export function makeWorld(canvas, image, game, events) {
     travel(sites[map.clues[game.model.day][0]], () => events.found())
   }
   function nearest() {
+    if (!room && terrain) {
+      if (pose.rail >= 0) return -8
+      if (pose.haul || pose.fall || pose.vy) return -1
+      if (pose.swim) return bank() ? -9 : -1
+      if (ladder()) return pose.roof >= 0 ? -7 : -6
+      if (offStreet()) return -1
+    }
     if (room) {
       const o = room.nearby(pos())
       if (o) return -10 - room.targets().indexOf(o)
@@ -683,6 +763,21 @@ export function makeWorld(canvas, image, game, events) {
     const [a, b] = touches.values()
     return Math.max(1, dist(a, b))
   }
+  function catAt(e) {
+    if (room || offStreet() || !fauna || (range > 26 && !first)) return null
+    return fauna.select(pos(), project, height, e.clientX, e.clientY)
+  }
+  function callCat(cat) {
+    if (frozen || overview || room || offStreet() || !fauna) return
+    const result = fauna.life.call(pos(), cat)
+    if (!result) events.travel('No cats within earshot.')
+    else if (result.following) {
+      fauna.greet(result.cat)
+      chirrup()
+      events.travel(result.cat.name + ' comes running. Press F to send the cat home.')
+    } else events.travel(result.cat.name + ' heads home.')
+    refresh = true
+  }
   on(canvas, 'pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId)
     touches.set(e.pointerId, [e.clientX, e.clientY])
@@ -708,11 +803,14 @@ export function makeWorld(canvas, image, game, events) {
       if (Math.abs(e.clientY - drag.y) > 4) magnify(drag.zoom * Math.exp((drag.y - e.clientY) * 0.0045))
     } else if (!overview) {
       const i = game.night && !room ? -1 : at(e.clientX, e.clientY)
-      const item = room
-        ? pointAt(e.clientX, e.clientY)
-        : map && shutters.select(pos(), project, e.clientX, e.clientY) >= 0
-          ? { label: 'Street window' }
-          : null
+      const cat = catAt(e)
+      const item = cat
+        ? { label: cat.name + (cat === fauna.life.follower ? ' · Send home' : ' · Call over') }
+        : room
+          ? pointAt(e.clientX, e.clientY)
+          : map && shutters.select(pos(), project, e.clientX, e.clientY) >= 0
+            ? { label: 'Street window' }
+            : null
       canvas.style.cursor = i < 0 && !item ? 'crosshair' : 'pointer'
       events.hover(
         i,
@@ -734,7 +832,23 @@ export function makeWorld(canvas, image, game, events) {
     }
     const click = drag && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6
     drag = null
-    if (!click || overview || frozen) return
+    if (!click || overview || frozen || pose.vy) return
+    if (!room && terrain) {
+      const l = ladder()
+      if (l || pose.rail >= 0) {
+        const link = l ?? terrain.ladders.find((r) => r.id === pose.rail)
+        const [x, y] = project(link.base[0], 1.08, link.base[1])
+        const [u, v] = project(link.top[0], link.height + 0.36, link.top[1])
+        const f = clamp((e.clientY - y) / (v - y || 1), 0, 1)
+        if (Math.hypot(e.clientX - mix(x, u, f), e.clientY - mix(y, v, f)) < 39 && traversalAction()) return
+      }
+      if (offStreet()) return
+    }
+    const cat = catAt(e)
+    if (cat) {
+      callCat(cat)
+      return
+    }
     if (find && dist(pos(), find.point) > 1.5 && range < 57) {
       const [x, y] = project(find.point[0], 0.36, find.point[1])
       if (Math.hypot(e.clientX - x, e.clientY - y) < 32) {
@@ -805,11 +919,31 @@ export function makeWorld(canvas, image, game, events) {
     },
     { passive: false },
   )
+  let tabFocus = false
+  on(window, 'pointerdown', () => {
+    tabFocus = false
+  })
   on(window, 'keydown', (e) => {
+    if (e.key === 'Tab') {
+      tabFocus = true
+      return
+    }
     if (frozen || overview || e.metaKey || e.ctrlKey || e.altKey) return
     const key = e.key.toLowerCase()
     if (e.target?.matches?.('input,select,textarea')) return
-    if (key === 'c' && !e.repeat) eyes()
+    if (e.code === 'Space' || key === ' ') {
+      if (!map || e.target.closest?.('#lab') || (e.target.matches?.('button') && tabFocus)) return
+      e.preventDefault()
+      if (!e.repeat) {
+        if (pose.swim) traversalAction()
+        else motor.jump(true)
+      }
+      refresh = true
+      return
+    }
+    tabFocus = false
+    if (key === 'f' && !e.repeat) callCat()
+    else if (key === 'c' && !e.repeat) eyes()
     else if (key === 'v' && !e.repeat) top()
     else if (['=', '+', '-', '_', '0'].includes(key))
       adjust(key === '0' ? 0 : key === '-' || key === '_' ? 3 : -3)
@@ -817,16 +951,22 @@ export function makeWorld(canvas, image, game, events) {
       events.interact()
     } else keys.add(key)
   })
-  on(window, 'keyup', (e) => keys.delete(e.key.toLowerCase()))
+  on(window, 'keyup', (e) => {
+    keys.delete(e.key.toLowerCase())
+    if (e.code === 'Space' || e.key === ' ') pose.held = false
+  })
   on(window, 'blur', () => {
     touches.clear()
     drag = pinch = null
     keys.clear()
+    pose.held = false
+    pose.buffer = pose.vx = pose.vz = 0
   })
   let refreshFind = true,
     refresh = true,
     renderedDay = -1
   let slowFrames = 0,
+    highView = 0,
     quality = 1
   function resize() {
     refresh = true
@@ -860,6 +1000,8 @@ export function makeWorld(canvas, image, game, events) {
     const settled =
       rate === 0 &&
       !keys.size &&
+      !motor.active() &&
+      (room || !fauna?.active()) &&
       !hero.path.length &&
       !companion &&
       !drag &&
@@ -893,36 +1035,82 @@ export function makeWorld(canvas, image, game, events) {
         Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft'))
       const dz = Number(keys.has('s') || keys.has('arrowdown')) - Number(keys.has('w') || keys.has('arrowup'))
       if (!room || first) spin += (Number(keys.has('q')) - Number(keys.has('r'))) * dt * 1.6
-      let moving = dx || dz
-      const beforeMove = pos()
-      if (moving) {
-        companion = null
+      const beforeMove = pos(),
+        facing = hero.g.rotation.y,
+        fast = keys.has('shift')
+      const manual = dx || dz
+      const angle = Math.atan2(dx, dz) + yaw
+      let auto = null
+      if (manual) {
         callback = null
         hero.path = []
-        const angle = Math.atan2(dx, dz) + yaw
-        let xy = pos()
-        const n = room ? Math.ceil(dt * 26) : 1,
-          step = (dt * (room ? 3.35 : 4.5)) / n
-        for (let j = 0; j < n; j++) {
-          const next = [xy[0] + Math.sin(angle) * step, xy[1] + Math.cos(angle) * step]
-          xy = map && !room ? map.walk.move(xy, next) : constrain(next)
-        }
-        hero.g.position.set(xy[0], 0, xy[1])
-        hero.g.rotation.y = angle
-      } else {
-        moving = companion ? accompany(dt) : walk(hero, dt * (room ? 5 : first ? 4.9 : 8.6))
-        if (first && moving && !drag && !keys.has('q') && !keys.has('r')) {
-          const turn = hero.g.rotation.y + Math.PI - spin
-          spin += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 6))
-        }
+        companion = null
+      } else if (companion || hero.path.length) {
+        if (companion) accompany(dt)
+        else walk(hero, dt * (room ? (fast ? 6.55 : 5) : first ? (fast ? 7.9 : 4.9) : fast ? 10.5 : 8.6))
+        auto = pos()
       }
-      if (moving && dist(beforeMove, pos()) < 0.00001) moving = false
-      footsteps = !!moving
-      hero.animate(time, dt, !!moving, game.fever > 0, room?.working() ? 2 : 0, undefined, game.night)
-      hero.g.position.y += height(pos())
-      if (!room) game.pos = pos()
-      else game.urban.indoor.pos = pos()
-      if (callback && !hero.path.length) {
+      const result = motor.advance(
+        dt,
+        beforeMove,
+        facing,
+        manual ? Math.sin(angle) : 0,
+        manual ? Math.cos(angle) : 0,
+        fast,
+        map?.walk,
+        room,
+        auto,
+      )
+      hero.g.position.set(result.p[0], 0, result.p[1])
+      hero.g.rotation.y = result.facing
+      if (auto && first && result.moving && !drag && !keys.has('q') && !keys.has('r')) {
+        const turn = result.facing + Math.PI - spin
+        spin += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 6))
+      }
+      if (map && result.moving && !offStreet())
+        brush(motor, local, beforeMove, result.p, result.facing, room, companion)
+      footsteps = result.moving && pose.ground === pose.lift && !pose.swim
+      const cat = room || offStreet() ? null : fauna?.life.follower
+      const nearCat = cat && !result.moving && dist(cat.p, result.p) < 2
+      const glance = nearCat ? Math.atan2(cat.p[0] - result.p[0], cat.p[1] - result.p[1]) - result.facing : 0
+      pose.watch += (Number(!!nearCat && Math.cos(glance) > -0.5) - pose.watch) * (1 - Math.exp(-dt * 5))
+      pose.look += (Math.sin(glance) * pose.watch - pose.look) * (1 - Math.exp(-dt * 8))
+      hero.animate(
+        pose.clock,
+        dt,
+        result.moving,
+        game.fever > 0,
+        room?.working() ? 2 : 0,
+        pose.phase,
+        game.night && !pose.swim && pose.rail < 0,
+        pose.look,
+        true,
+        pose,
+      )
+      hero.g.position.y += pose.base + pose.lift
+      const clearance = Math.max(0, pose.lift - pose.ground)
+      hero.shade.visible = !pose.swim && pose.rail < 0 && !pose.fall
+      if (pose.roof >= 0 && !east) {
+        const lot = terrain.all[pose.roof]
+        const r = terrain.surface(pos(), pose.roof, true)
+        const slope = Math.abs(r?.v ?? 0) < 0.14 ? 0 : (Math.sign(r.v) * 0.451 * lot.stretch * 6.6) / lot.d
+        hero.shade.rotation.set(-Math.PI / 2 + Math.atan(slope), lot.a - result.facing, 0, 'YXZ')
+      } else hero.shade.rotation.set(-Math.PI / 2, 0, 0)
+      hero.shade.position.y -= clearance / hero.g.scale.y
+      hero.shade.material.opacity = 0.87 / (1 + clearance * 1.35)
+      hero.shade.scale.set(1.26 + clearance * 0.28, 0.95 + clearance * 0.25, 1)
+      if (!room) game.pos = result.p
+      else game.urban.indoor.pos = result.p
+      if (map) {
+        game.urban.wet = pose.wet
+        if (!room && pose.rail < 0 && !pose.haul && !pose.fall) {
+          if (pose.swim || pose.roof >= 0)
+            game.urban.traversal = { p: result.p, roof: pose.roof, swim: !!pose.swim }
+          else if (game.urban.traversal) delete game.urban.traversal
+        }
+        if (pose.splash) events.damage(soak(game))
+      }
+      if (callback && !hero.path.length && !offStreet() && pose.lift === pose.ground) {
         const f = callback
         callback = null
         f()
@@ -944,8 +1132,9 @@ export function makeWorld(canvas, image, game, events) {
     glint.material.opacity = 0.45 + 0.18 * Math.sin(time * 4)
     target.visible = !!hero.path.length && !overview
     hero.g.visible = ring.visible = !overview && !first
-    ring.position.set(pos()[0], height(pos()) + 0.058, pos()[1])
-    ring.scale.setScalar(Math.max(1, range * 0.038) + Math.sin(time * 3) * 0.035)
+    ring.visible = hero.g.visible && pose.roof < 0 && !pose.swim && pose.rail < 0 && !pose.fall
+    ring.position.set(pos()[0], pose.base + pose.ground + 0.058, pos()[1])
+    ring.scale.setScalar(Math.max(1, range * 0.038) + Math.sin(time * 3) * 0.035 + 0.24 * pose.land)
     target.scale.setScalar(Math.max(1, range * 0.046))
     for (let [i, a] of actors.entries()) {
       const person = game.model.people[resident(i)]
@@ -1000,8 +1189,9 @@ export function makeWorld(canvas, image, game, events) {
           : clamp(spin, Math.max(-1.15, (-16 - pos()[0]) / range), Math.min(1.15, (16 - pos()[0]) / range)),
       f,
     )
+    highView = mix(highView, pose.roof >= 0 || pose.fall ? 1 : 0, f)
     const pitch = map
-      ? mix(room ? 0.78 : Math.min(1.15, 0.116 + range * 0.022), Math.PI / 2 - 0.0001, tilt)
+      ? mix(room ? 0.78 : Math.min(1.15, 0.116 + range * 0.022 + highView * 0.35), Math.PI / 2 - 0.0001, tilt)
       : overview
         ? 1.067
         : 0.168 + range * 0.018
@@ -1018,13 +1208,17 @@ export function makeWorld(canvas, image, game, events) {
         : map
           ? vec(
               pos()[0] - 0.82 * (1 - tilt) * (1 - close) * Math.sin(yaw),
-              1.23 + height(pos()) + close * 0.44,
+              1.23 +
+                pose.base +
+                close * 0.44 -
+                pose.swim * 0.96 +
+                pose.lift * (pose.fall ? 1 : 0.36 + 0.54 * close),
               pos()[1] - 0.82 * (1 - tilt) * (1 - close) * Math.cos(yaw),
             )
           : overview
             ? vec(offset, 0, narrow ? range * 0.18 : 0)
             : vec(pos()[0] * (portrait ? 0.98 : 0.92), 1.27, Math.min(5, pos()[1] * 0.88 - 1.215)),
-      f,
+      (range < 6 || pose.fall || pose.rail >= 0) && !room && map ? Math.max(f, 1 - Math.exp(-dt * 15)) : f,
     )
     camera.position
       .copy(focus)
@@ -1046,7 +1240,13 @@ export function makeWorld(canvas, image, game, events) {
     if (first) {
       camera.position.set(
         pos()[0],
-        height(pos()) + 1.635 + (footsteps ? 0.019 * Math.sin(time * 12) : 0),
+        pose.base +
+          1.635 -
+          1.25 * pose.swim +
+          0.039 * pose.swim * Math.sin(pose.stroke) +
+          pose.lift -
+          pose.land * 0.09 +
+          (footsteps ? (0.014 + 0.013 * pose.run) * Math.cos(pose.phase * 2) : 0),
         pos()[1],
       )
       camera.rotation.set(-look, yaw, 0, 'YXZ')
@@ -1055,7 +1255,10 @@ export function makeWorld(canvas, image, game, events) {
     prop.update(first, frozen ? 0 : dt)
     if (map) crowd(time, dt)
     room?.update(first, time, frozen ? 0 : dt)
-    if (map && !room) guide.update(pos(), hero.path, time, range)
+    if (map && !room) {
+      map.occupiedRoof = pose.rail >= 0 ? pose.rail : pose.roof
+      guide.update(pos(), hero.path, time, range, offStreet())
+    }
     if (map && !room)
       city.update(
         pos(),
@@ -1064,7 +1267,7 @@ export function makeWorld(canvas, image, game, events) {
         Math.max(east ? 68 : 88, range * (0.78 + camera.aspect * 0.4) + 17),
         phase,
         first,
-        height(pos()),
+        pose.base + pose.lift,
       )
     if (map && !room) {
       cloths(time, pos())
@@ -1076,7 +1279,7 @@ export function makeWorld(canvas, image, game, events) {
     if (rain) rain(time, wet, pos())
     streetSound(
       time,
-      footsteps,
+      frozen || overview ? null : pose,
       map
         ? east
           ? Math.min(dist(pos(), [0, -58]), dist(pos(), map.fields.mill))
@@ -1139,7 +1342,7 @@ export function makeWorld(canvas, image, game, events) {
         .add(sun.target.position)
     if (map) {
       const glow = room ? [] : streetGlow(pos(), camera, time, candle.value)
-      const lamp = held(game.night, time, footsteps, first)
+      const lamp = held(game.night && !pose.swim && pose.rail < 0, time, footsteps, first)
       const nearby = room
         ? [
             [room.axis + room.lane - 0.74, 2.62, -room.h + 1.04],
@@ -1197,7 +1400,26 @@ export function makeWorld(canvas, image, game, events) {
     }
     if (water) water.value = time
     if (spray && (!map || dist(pos(), [0, -57]) < 35)) spray(time)
-    if (fauna && !room) fauna(time, pos())
+    sprayFX?.update(pose, pos(), first)
+    if (grit && !room)
+      grit(
+        pose,
+        pos(),
+        height(pos()),
+        hero.g.rotation.y,
+        !frozen && !first && range < 26 && !pose.ground && !height(pos()) && !offStreet() && !pose.wet,
+        wet,
+      )
+    if (fauna && !room) {
+      const was = fauna.life.follower
+      fauna.update(frozen ? 0 : dt, pos(), pose.speed, local, camera, height)
+      const cat = fauna.life.follower
+      if (cat && cat !== was) {
+        chirrup()
+        if (!events.report && !game.night)
+          events.travel(cat.name + ' is following you. Press F or tap the cat to send it home.')
+      }
+    }
     flock(time, dt, overview || room ? null : [pos()[0] - square[0], pos()[1] - square[1]])
     boats.forEach((b, i) => {
       b.rotation.z = Math.sin(time * 1.7 + i) * 0.025
@@ -1212,13 +1434,13 @@ export function makeWorld(canvas, image, game, events) {
       sites
         .slice(0, 6)
         .map(([x, z]) =>
-          room || (map && (range > 48 || dist([x, z], pos()) > 20))
+          room || offStreet() || (map && (range > 48 || dist([x, z], pos()) > 20))
             ? [0, 0, 2]
             : project(x, overview ? 1 : 2.66, z),
         ),
-      project(pos()[0], height(pos()) + 2.355, pos()[1]),
+      project(pos()[0], pose.base + 2.355 + pose.lift - pose.swim * 1.17, pos()[1]),
       nearest(),
-      find && dist(pos(), find.point) > 1.5 && range < 57
+      !offStreet() && find && dist(pos(), find.point) > 1.5 && range < 57
         ? project(find.point[0], 0.71, find.point[1])
         : null,
     )
@@ -1227,7 +1449,16 @@ export function makeWorld(canvas, image, game, events) {
       shadowTime = time
     }
     renderer.shadowMap.autoUpdate = false
-    section?.update(camera, pos(), height(pos()), range, first, !!room, tilt)
+    section?.update(
+      camera,
+      pos(),
+      pose.base + pose.lift - pose.swim * 0.81,
+      range,
+      first,
+      !!room,
+      tilt,
+      pose.swim || pose.haul || (!east && pose.vy && map?.walk.openWater(pos())) ? -1 : offStreet() ? 1 : 0,
+    )
     if (reflection && !room)
       reflection.update(renderer, camera, time, wet, dusk, sun, pos(), moved && rate === 0, night)
     renderer.render(scene, camera)
@@ -1250,6 +1481,11 @@ export function makeWorld(canvas, image, game, events) {
       rate,
       pulse: game.urban?.pulse,
       facing: hero.g.rotation.y,
+      motion: { ...pose },
+      cat: fauna?.life.follower?.name ?? null,
+      animals: fauna?.life.animals
+        .filter((a) => dist(a.p, pos()) < 14)
+        .map(({ name, kind, p, mode, sitting, speed }) => ({ name, kind, p, mode, sitting, speed })),
       inside: game.urban?.inside,
       calls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
@@ -1277,6 +1513,9 @@ export function makeWorld(canvas, image, game, events) {
       guide?.guide(house)
       refresh = true
     },
+    get cat() {
+      return fauna?.life.follower
+    },
     get guidance() {
       return guide.path
     },
@@ -1296,6 +1535,15 @@ export function makeWorld(canvas, image, game, events) {
     search,
     talk,
     nearest,
+    traversalAction,
+    get offStreet() {
+      return offStreet()
+    },
+    get location() {
+      if (pose.swim) return east ? 'Barada River' : 'In the canal'
+      if (pose.rail >= 0) return 'On the ladder'
+      if (pose.roof >= 0) return east ? 'Roof terrace' : 'Tiled roof'
+    },
     update(isOverview, lock, hour) {
       refreshFind = true
       refresh = true
@@ -1303,7 +1551,7 @@ export function makeWorld(canvas, image, game, events) {
       frozen = lock
       if (map && phase !== hour) {
         map.walk.setHour(hour)
-        if (!room && !map.walk.free(pos())) relocate(constrain(pos()))
+        if (!room && !offStreet() && !pose.vy && !map.walk.free(pos())) relocate(constrain(pos()))
         else if (!room && hero.path.length) hero.path = route(pos(), hero.path.at(-1))
       }
       if (phase !== hour && (hour === 3 || phase === 3)) phaseNow = hour
@@ -1311,6 +1559,8 @@ export function makeWorld(canvas, image, game, events) {
       if (lock || overview) {
         companion = null
         keys.clear()
+        pose.held = false
+        pose.vx = pose.vz = pose.buffer = 0
         drag = null
         callback = null
         hero.path = []

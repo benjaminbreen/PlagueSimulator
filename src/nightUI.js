@@ -8,7 +8,7 @@ export function nightUI(g, world, ui) {
     u = g.urban
   let chart, target
   const active = () => g.night && u.outAtNight
-  const near = () => target && !world.room && distance(g.pos, target.home) <= 2.35
+  const near = () => target && !world.room && !world.offStreet && distance(g.pos, target.home) <= 2.35
   const lantern = icon('lantern', 22)
   function controls() {
     const ids = offers(g, map, clock)

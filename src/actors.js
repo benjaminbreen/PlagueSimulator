@@ -58,7 +58,9 @@ export function citizen(scene, mats, face, player = false, variation = 0, job = 
     age = face % 4
   const { color, cap, size, width, cut, accent, long } = wardrobe(face, variation, player)
   const dark = tint(color, 0.54)
-  const cloth = { base: mats.textile ?? mats.base }
+  const textile = mats.textile ?? mats.base
+  // Only the player gets wet. Do not darken the shared crowd materials.
+  const cloth = { base: player ? textile?.clone() : textile }
   // The individual silhouette reads from behind, down to the length of
   // the cloak, narrow shoulders, hood and a tied headcloth.
   head.scale.set(0.778 + cut * 0.008, 0.889, 0.843)
@@ -504,7 +506,8 @@ export function citizen(scene, mats, face, player = false, variation = 0, job = 
     hemVertices.push([3 * i, x, y, z, Math.min(1, y / hem) ** 2])
   }
   let lastStep = 0,
-    lastBeat = 0
+    lastBeat = 0,
+    lastFlare = 0
   // Taper the temples and jaw. Small changes in cheek width, brow,
   // nose length and eye spacing come from the wearer's fixed traits.
   const { straw, hat, scarf, veil, bare } = headStyle(face, cut, job, player)
@@ -568,7 +571,8 @@ export function citizen(scene, mats, face, player = false, variation = 0, job = 
       b.ball(d * 0.195, 0.026, 0.078, 0.034, 0.049, 0.031, player ? 0x49b7be : bone)
     }
   }
-  b.finish(head, mats)
+  const hairMat = player ? mats.base?.clone() : mats.base
+  b.finish(head, player ? { ...mats, base: hairMat } : mats)
   const expression = fitFace()
   const elbows = []
   const legs = [],
@@ -678,13 +682,32 @@ export function citizen(scene, mats, face, player = false, variation = 0, job = 
     stride = 0,
     working = 0,
     talking = 0
-  function animate(t, dt, walking, sick, gesture = 0, phase, holding = false, attention = 0, close = true) {
+  function animate(
+    t,
+    dt,
+    walking,
+    sick,
+    gesture = 0,
+    phase,
+    holding = false,
+    attention = 0,
+    close = true,
+    pose,
+  ) {
     if (dt === 0 && phase != null) {
       stride = Number(walking)
       working = Number(!walking && gesture === 2)
       talking = Number(!walking && gesture === 1)
     }
-    stride += (Number(walking) - stride) * Math.min(1, dt * 12)
+    const air = pose?.air ?? 0,
+      run = pose?.run ?? 0,
+      land = pose?.land ?? 0
+    const turnWeight = pose?.turn ?? 0,
+      lean = pose?.lean ?? 0,
+      impact = pose?.impact ?? 0
+    const recoil = (pose?.side ?? 0) * impact,
+      lead = pose?.lead ?? 1
+    stride += (Number(walking) - stride) * (1 - Math.exp(-dt * 18))
     gait = phase ?? gait + dt * (player ? 14.3 : 7) * stride
     const f = 1 - Math.exp(-dt * 7)
     working += ((!walking && gesture === 2 ? 1 : 0) - working) * f
@@ -713,18 +736,40 @@ export function citizen(scene, mats, face, player = false, variation = 0, job = 
       smile,
       close,
     )
-    const wave = Math.sin(gait) * stride,
+    // One planted leg carries the pelvis across the body. The free knee
+    // folds on the return stroke and tucks higher during a running leap.
+    const support = Math.tanh(Math.sin(scan * 0.69) * 2.7) * check
+    const climb = pose?.climb ?? 0,
+      swim = pose?.swim ?? 0,
+      mantle = pose?.mantle ?? 0
+    const spring = pose?.launch ?? 0,
+      braking = pose?.brake ?? 0
+    const descent = Math.max(-1, Math.min(1, -(pose?.vy ?? 0) / 7))
+    const gather = air * (1 - descent * descent)
+    const power = player ? 0.88 + 0.12 * run : 1
+    // Unwind the leading hip on push-off. The trailing leg passes under
+    // the pelvis faster than the planted leg travels behind it.
+    const cycleWave = player ? Math.sin(gait - 0.135 * Math.sin(2 * gait)) : Math.sin(gait)
+    const wave = cycleWave * stride * (1 - air) * power + air * (0.63 - 0.19 * descent) * lead,
       idle = breath
-    const beat = Math.cos(gait) * stride
+    const beat = Math.cos(gait) * stride * (1 - air)
+    const flare = (run * stride + 0.72 * air + 0.35 * land + climb * 0.45) * (1 - (pose?.wet ?? 0) * 0.4)
     const tolerance = player || close || stride < 0.01 ? 0.005 : 0.285
-    if (Math.abs(wave - lastStep) > tolerance || Math.abs(beat - lastBeat) > tolerance) {
+    if (
+      Math.abs(wave - lastStep) > tolerance ||
+      Math.abs(beat - lastBeat) > tolerance ||
+      Math.abs(flare - lastFlare) > tolerance
+    ) {
+      lastFlare = flare
       lastStep = wave
       lastBeat = beat
       const pos = clothPos.array
       for (const [k, x, y, z, weight] of hemVertices) {
         pos[k] = x - 0.031 * beat * weight
-        pos[k + 1] = y + weight * (0.026 * Math.abs(wave) - 0.027 * wave * x)
-        pos[k + 2] = z + weight * (0.276 * x * wave + 0.37 * z * Math.abs(wave) + 0.018 * beat)
+        pos[k + 1] = y + weight * (0.026 * Math.abs(wave) - 0.027 * wave * x + flare * (0.049 + 0.13 * z))
+        pos[k + 2] =
+          z +
+          weight * (0.276 * x * wave + 0.37 * z * Math.abs(wave) + 0.018 * beat + flare * (0.29 * z + 0.025))
       }
       clothPos.needsUpdate = true
     }
@@ -740,17 +785,68 @@ export function citizen(scene, mats, face, player = false, variation = 0, job = 
       attention * 0.67
     head.rotation.z = -0.022 * beat + 0.032 * breath + 0.064 * speak
     head.rotation.x = sick ? 0.181 : 0.027 * idle - stride * 0.064 + nod * 0.144
+    const dip = land * 1.07 + 0.32 * impact + 0.51 * braking
+    if (player) {
+      const rotation = 0.094 * wave * (1 + run * 0.7)
+      spine.rotation.y -= rotation
+      head.rotation.y += rotation * 0.64
+      spine.rotation.x += braking * 0.12 + 0.18 * gather - 0.13 * air * descent
+      spine.position.y -= 0.036 * land + 0.032 * braking
+      head.rotation.x += 0.25 * air * descent - 0.13 * gather
+    }
+    if (player && cloth.base && hairMat) {
+      const wet = pose?.wet ?? 0
+      cloth.base.color.setRGB(1 - 0.54 * wet, 1 - 0.51 * wet, 1 - 0.4 * wet)
+      hairMat.color.setScalar(1 - 0.38 * wet)
+      cloth.base.roughness = 0.93 - 0.56 * wet
+      hairMat.roughness = 0.84 - 0.59 * wet
+    }
+    // A nearby cat draws the player's eyes down between glances around.
+    const watch = (pose?.watch ?? 0) * check * (0.73 + 0.27 * Math.sin(scan * 2.2))
+    head.rotation.x += watch * 0.48
+    spine.rotation.x += watch * 0.082
+    spine.rotation.y += watch * attention * 0.23
+    spine.rotation.z += 0.035 * support - turnWeight * 0.21 + recoil * 0.22
+    spine.rotation.x += run * 0.176 + lean * 0.155 + air * 0.09 + 0.23 * land - impact * 0.25
+    spine.rotation.y += turnWeight * 0.23 + recoil * 0.33 - wave * run * 0.081
+    head.rotation.y += turnWeight * 0.39 + recoil * 0.31
+    head.rotation.z += turnWeight * 0.09 - recoil * 0.16
+    head.rotation.x -= run * 0.136 + lean * 0.091 + air * 0.04 - 0.16 * impact
     for (let j = 0; j < 2; j++) {
       const dir = j ? -1 : 1
       const forward = -dir * wave
+      const front = -dir * lead
       const swing = Math.max(0, -dir * beat)
-      const bend = 0.07 + 0.083 * stride + swing ** 1.48 * (long ? 0.671 : 0.904)
+      const idleKnee = 0.24 * Math.max(0, -dir * support)
+      let bend =
+        0.07 +
+        0.083 * stride +
+        idleKnee +
+        dip +
+        swing ** 1.48 * ((long ? 0.671 : 0.904) + run * 0.64) +
+        run * 0.16 * (1 - air) +
+        air * (0.63 + 0.42 * dir * lead)
+      if (player) {
+        const catchFoot = Math.max(0, dir * beat)
+        bend += 0.29 * catchFoot * catchFoot + swing * run * 0.23
+        bend += gather * (0.71 + 0.14 * front) - air * 0.27 * descent
+      }
       // The foot rolls over the toe on departure and lands heel first.
       // The ankle cancels shin rotation during the weight-bearing phase.
-      const pitch = -0.154 * forward + 0.318 * swing * (0.67 - forward)
-      const reach = (player ? 0.48 : long ? 0.384 : 0.431) * forward
+      const pitch =
+        -0.154 * forward + (0.318 + 0.215 * run) * swing * (0.67 - forward) + air * (0.26 + 0.29 * dir * lead)
+      const reach =
+        ((player ? 0.629 : long ? 0.384 : 0.431) + 0.215 * run + 0.22 * air) * forward +
+        (player ? 0.36 * gather + 0.16 * front * air * (1 - descent) + 0.16 * braking : 0)
       const thigh = -reach - 0.46 * bend
       const shin = thigh + bend
+      // Move the hip over the planted ankle without moving the sole sideways.
+      legs[j].position.x = -dir * 0.106 - 0.029 * support
+      if (player) {
+        legs[j].position.z = forward * 0.051
+        legs[j].rotation.y = -dir * 0.075 - 0.14 * turnWeight
+      }
+      legs[j].rotation.z = 0.04 * support + air * dir * -0.088
       legs[j].rotation.x = thigh
       knees[j].rotation.x = bend
       feet[j].rotation.x = pitch - shin
@@ -765,10 +861,19 @@ export function citizen(scene, mats, face, player = false, variation = 0, job = 
           0.182 * Math.abs(roll),
       )
     }
-    g.position.y = -sole * size - 0.007
-    if (actor.shade) actor.shade.position.y = (0.02 - g.position.y) / size
+    const flight = run * stride * (1 - air) * 0.11 * Math.max(0, Math.abs(wave) - 0.28)
+    g.position.y = (-sole * (1 - air) + 0.025 * air + flight) * size - 0.007
+    if (player) {
+      // Keep the centre of mass steady while the feet exchange support.
+      const runningHeight = 0.022 - 0.054 * Math.cos(2 * gait)
+      const weight = 0.76 * run * stride * (1 - air) * (1 - Math.min(1, land))
+      g.position.y += (runningHeight - g.position.y) * weight
+    }
     arms[0].rotation.x = -wave * 0.429 - 0.066 - idle * 0.05
     arms[1].rotation.x = sick ? -1.12 : wave * 0.429 - 0.05 + idle * 0.06
+    const pump = run * 0.29 + 0.16 * air
+    arms[0].rotation.x -= pump * (wave - 0.36)
+    if (!sick) arms[1].rotation.x += pump * (wave + 0.36)
     const measuring = job === 'Scribe' || job === 'Tailor' || job === 'Weaver'
     const rhythm = Math.sin(t * (measuring ? 2.1 : 3.1 + cut * 0.19) + variation)
     const glanceUp = Math.pow(Math.max(0, Math.sin(t * 0.97 + variation)), 4)
@@ -787,6 +892,9 @@ export function citizen(scene, mats, face, player = false, variation = 0, job = 
       arms[j].rotation.z =
         sign * (0.068 + 0.03 * idle + (0.15 + 0.12 * emphasis) * speak * j - 0.158 * working)
       arms[j].rotation.x -= motion + (0.32 + 0.23 * emphasis) * speak * j
+      elbows[j].rotation.x -= 0.79 * run + 0.31 * air + 0.43 * impact
+      arms[j].rotation.x += 0.22 * land - 0.58 * impact - 0.42 * air
+      arms[j].rotation.z += sign * (0.53 * air + 0.14 * run + 0.23 * impact + 0.16 * land) + 0.19 * turnWeight
     }
     head.rotation.x += 0.05 * Math.sin(4 * t + variation) * speak + working * (0.22 - 0.33 * glanceUp)
     head.rotation.y += working * glanceUp * (cut % 2 ? 0.56 : -0.56)
@@ -795,6 +903,7 @@ export function citizen(scene, mats, face, player = false, variation = 0, job = 
     spine.rotation.x += working * (0.09 + 0.04 * rhythm)
     spine.rotation.y += talking * 0.14 * idle + working * 0.072 * rhythm
     spine.position.x = 0.029 * beat + 0.033 * glance * (1 - stride)
+    spine.position.x += -0.047 * support - 0.058 * recoil + 0.038 * turnWeight
     const shift = check * Math.sin(scan * 0.73)
     spine.rotation.y += 0.103 * shift
     head.rotation.y -= 0.09 * shift
@@ -829,11 +938,93 @@ export function citizen(scene, mats, face, player = false, variation = 0, job = 
       head.rotation.x += 0.28 * weight
       head.rotation.y += 0.185 * weight
     }
+    if (player) {
+      for (let j = 0; j < 2; j++) {
+        const side = j ? 1 : -1
+        arms[j].rotation.y = side * (0.09 * stride + 0.24 * run)
+        arms[j].rotation.x +=
+          side * 0.18 * wave + 0.55 * spring - 0.51 * gather + 0.27 * air * descent + 0.32 * braking
+        arms[j].rotation.z += side * (0.49 * air * Math.max(0, descent) + 0.32 * braking)
+        elbows[j].rotation.x -= 0.3 * gather + 0.21 * run * (1 + side * beat)
+      }
+    }
     if (holding) {
       arms[0].rotation.set(-0.61 + 0.081 * wave, 0, -0.51)
       elbows[0].rotation.set(-0.87 - 0.06 * idle, 0, -0.08)
     }
+    if (climb || swim || mantle) {
+      const blend = (a, b, x) => a + (b - a) * Math.min(1, x)
+      const effort = Math.min(1, (pose.speed ?? 0) / 2.3)
+      const stroke = pose.stroke,
+        sweep = Math.sin(stroke),
+        pull = Math.cos(stroke)
+      const reach = climb + mantle
+      const pitch = 0.24 + 0.68 * effort + 0.078 * sweep
+      const bob = 0.046 * sweep - 0.14 * pose.plunge
+      spine.rotation.x = blend(blend(spine.rotation.x, 0.17 + 0.5 * mantle, reach), pitch, swim)
+      spine.rotation.z = blend(
+        spine.rotation.z,
+        climb * 0.07 * Math.sin(pose.rung) + 0.046 * sweep * swim,
+        climb + swim,
+      )
+      spine.rotation.y = blend(spine.rotation.y, climb * 0.11 * Math.cos(pose.rung), climb + swim)
+      head.rotation.x = blend(
+        blend(head.rotation.x, -0.46 + 0.54 * mantle, reach),
+        -pitch + 0.09 * pull,
+        swim,
+      )
+      head.rotation.y *= 1 - Math.max(climb, swim)
+      g.position.y = blend(
+        blend(g.position.y, 0.024 + 0.022 * Math.sin(2 * pose.rung) - 0.14 * mantle, reach),
+        -1.355 + 0.12 * effort + bob,
+        swim,
+      )
+      const paddle = 0.5 + 0.5 * pull
+      for (let j = 0; j < 2; j++) {
+        const side = j ? 1 : -1
+        // Opposite hand and knee advance together, then settle onto a rung.
+        // During the planted half of each cycle the hand stays on one
+        // rung while the body advances. Solve shoulder and elbow from it.
+        const phase = (pose.rung / Math.PI + j) % 2
+        const recovery = Math.max(0, phase - 1)
+        const pickUp = recovery * recovery * (3 - 2 * recovery)
+        const rise = 1 - phase + 2 * pickUp
+        const clearance = Math.sin(Math.PI * recovery)
+        const dy = 0.051 + rise * 0.32
+        const dz = 0.326 - 0.092 * clearance
+        const fold = Math.acos(
+          Math.min(1, (dy * dy + dz * dz - 0.259 ** 2 - 0.316 ** 2) / (2 * 0.259 * 0.316)),
+        )
+        const reachAngle =
+          Math.atan2(-dz, -dy) + Math.atan2(0.316 * Math.sin(fold), 0.259 + 0.316 * Math.cos(fold))
+        arms[j].rotation.x = blend(arms[j].rotation.x, reachAngle - spine.rotation.x + 0.68 * mantle, reach)
+        arms[j].rotation.z = blend(arms[j].rotation.z, 0.08 * side, reach)
+        elbows[j].rotation.x = blend(elbows[j].rotation.x, -fold, reach)
+        elbows[j].rotation.y = blend(elbows[j].rotation.y, 0, reach)
+        const knee = 1 - rise
+        const drive = Math.max(0, side * Math.sin(pose.rung))
+        legs[j].rotation.x = blend(legs[j].rotation.x, -0.63 - 0.84 * knee - 0.17 * drive, reach)
+        knees[j].rotation.x = blend(knees[j].rotation.x, 0.72 + 1.18 * knee + 0.2 * drive, reach)
+        feet[j].rotation.x = blend(feet[j].rotation.x, -0.13 - 0.31 * knee, reach)
+        if (swim) {
+          // Reach, scull out to the sides, then fold the elbows in to glide.
+          const stretch = 0.53 + effort * 0.47
+          arms[j].rotation.x = blend(
+            arms[j].rotation.x,
+            -1.19 - pitch + stretch * (0.43 * sweep + 0.33),
+            swim,
+          )
+          arms[j].rotation.z = blend(arms[j].rotation.z, side * (0.15 + 1.28 * paddle), swim)
+          arms[j].rotation.y = blend(arms[j].rotation.y, -side * (0.64 * paddle), swim)
+          elbows[j].rotation.x = blend(elbows[j].rotation.x, -0.22 - 0.69 * (0.5 + 0.5 * sweep), swim)
+          legs[j].rotation.x = blend(legs[j].rotation.x, effort * 0.99 + 0.22 * side * sweep, swim)
+          knees[j].rotation.x = blend(knees[j].rotation.x, 0.51 - 0.34 * side * pull, swim)
+          legs[j].rotation.z = blend(legs[j].rotation.z, side * (0.18 + 0.19 * paddle), swim)
+        }
+      }
+    }
+    if (actor.shade) actor.shade.position.y = (0.02 - g.position.y) / size
   }
-  const actor = { g, animate, skin, color, grip: elbows[0], hand: elbows[1], inspect: 0 }
+  const actor = { g, animate, head, spine, skin, color, grip: elbows[0], hand: elbows[1], inspect: 0 }
   return actor
 }

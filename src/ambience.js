@@ -132,3 +132,52 @@ export function shower(scene, random) {
     data.needsUpdate = true
   }
 }
+
+// A short-lived spray of grit under the boots. The whole pool is one draw.
+export function scuffs(parent, soft) {
+  const count = 32
+  const points = new T.BufferGeometry(),
+    pos = new T.BufferAttribute(new Float32Array(count * 3), 3)
+  pos.setUsage(T.DynamicDrawUsage)
+  points.setAttribute('position', pos)
+  const material = new T.PointsMaterial({
+    size: 0.158,
+    color: 0xf6d39c,
+    map: soft,
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.43,
+  })
+  const cloud = new T.Points(points, material)
+  cloud.frustumCulled = false
+  parent.add(cloud)
+  const pool = Array.from({ length: count }, () => ({ age: 0 }))
+  let serial = 0
+  return (pose, p, y, yaw, active, wet) => {
+    const n = !active || wet > 0.3 ? 0 : pose.landed ? 14 : pose.step && pose.run > 0.55 ? 4 : 0
+    for (let i = 0; i < n; i++) {
+      const angle = ++serial * 2.39996
+      const side = pose.steps % 2 ? 1 : -1
+      const u = pool[serial % count]
+      u.x = p[0] + 0.096 * Math.cos(angle) + 0.103 * side * Math.cos(yaw)
+      u.y = y + 0.062
+      u.z = p[1] + 0.106 * Math.sin(angle) - 0.103 * side * Math.sin(yaw)
+      u.vx = Math.cos(angle) * 1.16 - 0.6 * Math.sin(yaw)
+      u.vz = Math.sin(angle) * 1.16 - 0.6 * Math.cos(yaw)
+      u.vy = 0.37 + 0.44 * Math.sin(angle * 4)
+      u.age = pose.clock
+      u.life = 0.19 + 0.071 * Math.cos(angle * 5)
+    }
+    let j = 0
+    for (const u of pool) {
+      const t = pose.clock - u.age
+      if (!u.life || t > u.life) continue
+      pos.setXYZ(j++, u.x + u.vx * t, u.y + t * (u.vy - 3.51 * t), u.z + u.vz * t)
+    }
+    cloud.visible = !!j
+    if (j) {
+      points.setDrawRange(0, j)
+      pos.needsUpdate = true
+    }
+  }
+}

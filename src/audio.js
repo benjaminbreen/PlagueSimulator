@@ -103,27 +103,45 @@ function atmosphere() {
   wind = layer(220, 0, 0.72)
   water = layer(1800, 0, 1.12)
 }
-export function streetSound(time, steps, distance, wet, inside, dusk = false, night = false) {
+export function streetSound(time, pose, distance, wet, inside, dusk = false, night = false) {
   track?.scene(inside, dusk, night)
   if (!audible) return
   const t = ctx.currentTime
   wind.setTargetAtTime(inside ? 0.013 : 0.085 + 0.026 * Math.sin(time * 0.82), t, 0.2)
   const wash = east ? 0.068 / (1 + distance * 0.71) : 0.018 + 0.006 * Math.sin(time * 1.6)
   water.setTargetAtTime(inside ? 0.002 : wet * 0.036 + wash, t, 0.17)
-  if (inside) return
-  if (steps && t > beatTime) {
+  if (pose?.splash || (pose?.swim && pose.step)) {
+    const dive = pose.splash
+    for (const delay of dive ? [0, 0.084, 0.195] : [0]) {
+      const at = t + delay
+      const source = ctx.createBufferSource(),
+        filter = ctx.createBiquadFilter(),
+        volume = ctx.createGain()
+      source.buffer = noise
+      filter.type = 'bandpass'
+      filter.frequency.setValueAtTime(dive ? 460 + delay * 6400 : 940, at)
+      filter.frequency.exponentialRampToValueAtTime(dive ? 2300 : 320, at + 0.29)
+      volume.gain.setValueAtTime(0, at)
+      volume.gain.linearRampToValueAtTime(dive ? 0.29 - delay * 0.83 : 0.094, at + 0.037)
+      volume.gain.exponentialRampToValueAtTime(0.0001, at + (dive ? 0.72 : 0.42))
+      source.connect(filter).connect(volume).connect(bus)
+      source.start(at, Math.random() * 2, 0.74)
+    }
+  } else if (pose && (pose.landed || pose.hit || (pose.step && t > beatTime))) {
     const source = ctx.createBufferSource()
     source.buffer = noise
     const filter = ctx.createBiquadFilter()
     filter.type = 'lowpass'
-    filter.frequency.value = 430 + Math.random() * 220
+    filter.frequency.value =
+      pose.rail >= 0 ? 815 : pose.hit ? 240 : pose.landed ? 295 : (inside ? 325 : 430) + Math.random() * 200
     const g = ctx.createGain()
-    g.gain.setValueAtTime(0.41, t)
+    g.gain.setValueAtTime(pose.landed ? 0.73 : pose.hit ? 0.45 : 0.28 + 0.13 * pose.run, t)
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.14)
     source.connect(filter).connect(g).connect(bus)
     source.start(t, Math.random() * 3, 0.17)
-    beatTime = t + 0.276
+    beatTime = t + 0.11
   }
+  if (inside) return
   if (t > callTime) {
     if (night) {
       // Calls in the distance, a little farther apart after dark.
@@ -190,5 +208,33 @@ export function hush() {
   if (ctx) {
     wind.setTargetAtTime(0, ctx.currentTime, 0.2)
     water.setTargetAtTime(0, ctx.currentTime, 0.2)
+  }
+}
+
+// A short voiced trill. Two slightly different pitch curves avoid a pure sine whistle.
+export function chirrup() {
+  if (!audible) return
+  const t = ctx.currentTime
+  for (const [ratio, volume] of [
+    [1, 0.043],
+    [2.02, 0.013],
+  ]) {
+    const voice = ctx.createOscillator(),
+      gain = ctx.createGain(),
+      filter = ctx.createBiquadFilter()
+    voice.type = 'triangle'
+    voice.frequency.setValueAtTime(352 * ratio, t)
+    voice.frequency.exponentialRampToValueAtTime(636 * ratio, t + 0.093)
+    voice.frequency.exponentialRampToValueAtTime(542 * ratio, t + 0.154)
+    voice.frequency.exponentialRampToValueAtTime(413 * ratio, t + 0.34)
+    filter.type = 'lowpass'
+    filter.frequency.value = 1730
+    gain.gain.setValueAtTime(0, t)
+    gain.gain.linearRampToValueAtTime(volume, t + 0.064)
+    gain.gain.linearRampToValueAtTime(volume * 0.61, t + 0.18)
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.374)
+    voice.connect(filter).connect(gain).connect(bus)
+    voice.start(t)
+    voice.stop(t + 0.38)
   }
 }

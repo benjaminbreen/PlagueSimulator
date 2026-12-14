@@ -59,27 +59,31 @@ export function updateCut(mesh, lots) {
 }
 
 // Only the main view cuts a sightline. Cast shadows and water reflections
-// retain the complete geometry. Each source material needs at most two variants.
+// retain the complete geometry. Keep the bridge intact under a walking player.
 export function cutaway() {
   const focus = { value: new T.Vector4() }
   const eye = { value: new T.Vector3() }
   const wallHeight = { value: 100 }
-  const variants = [new Map(), new Map()]
+  const special = { value: 0 }
+  const variants = [new Map(), new Map(), new Map()]
   function apply(root) {
     root.traverse((mesh) => {
       const source = mesh.material
-      if (!mesh.isMesh || !source?.vertexColors || source.isShaderMaterial || mesh.parent?.userData.deck)
+      if (!mesh.isMesh || !source?.vertexColors || source.isShaderMaterial || mesh.parent?.userData.ladder)
         return
       const house = !!mesh.geometry.attributes.houseCut
-      const cache = variants[Number(house)]
+      const deck = mesh.parent?.userData.deck
+      const cache = variants[deck ? 2 : Number(house)]
       if (!cache.has(source)) {
         const mat = source.clone()
-        mat.customProgramCacheKey = () => source.customProgramCacheKey() + (house ? '-house' : '-cutaway')
+        mat.customProgramCacheKey = () =>
+          source.customProgramCacheKey() + (deck ? '-deck' : house ? '-house' : '-cutaway')
         mat.onBeforeCompile = (shader, renderer) => {
           source.onBeforeCompile(shader, renderer)
           shader.uniforms.walker = focus
           shader.uniforms.mainEye = eye
           shader.uniforms.wallHeight = wallHeight
+          shader.uniforms.traversalView = special
           shader.vertexShader =
             (house ? 'attribute float houseCut; varying float amount; varying float baseHeight;\n' : '') +
             'varying vec3 wallPosition;\n' +
@@ -104,25 +108,24 @@ export function cutaway() {
             )
           shader.fragmentShader =
             (house ? 'varying float amount; varying float baseHeight;\n' : '') +
-            'varying vec3 wallPosition; uniform vec4 walker; uniform vec3 mainEye; uniform float wallHeight;\n' +
+            'varying vec3 wallPosition; uniform vec4 walker; uniform vec3 mainEye; uniform float wallHeight; uniform float traversalView;\n' +
             shader.fragmentShader.replace(
               '#include <clipping_planes_fragment>',
               `
             #include <clipping_planes_fragment>
             if (walker.w > 0. && distance(mainEye,cameraPosition)<.01) {
-              ${
-                house
-                  ? `float aperture = baseHeight>.28 || wallPosition.y>.5 ? amount : 0.;`
-                  : `
-              if(wallPosition.y > wallHeight)discard;
-              vec3 lens = cameraPosition - walker.xyz;
-              vec3 wall = wallPosition - walker.xyz;
-              float t = dot(wall,lens) / max(dot(lens,lens),.001);
-              vec3 lateral = wall - lens * clamp(t,0.,1.);
-              float r = walker.w * (1. + .58 * smoothstep(.05,.9,t));
-              float aperture = 1.-smoothstep(.86*r,r,length(lateral));
-              aperture *= smoothstep(.06,.49,t*length(lens));
-              aperture *= smoothstep(.38,.47,wallPosition.y);`
+              ${house ? 'float aperture = baseHeight>.28 || wallPosition.y>.5 ? amount : 0.;' : 'float aperture=0.;'}
+              ${house ? 'if(traversalView>0. && wallPosition.y>walker.y-.65){' : deck ? 'if(traversalView<0.){' : '{'}
+                if(wallPosition.y > wallHeight)discard;
+                vec3 lens = cameraPosition - walker.xyz;
+                vec3 wall = wallPosition - walker.xyz;
+                float t = dot(wall,lens) / max(dot(lens,lens),.001);
+                vec3 lateral = wall - lens * clamp(t,0.,1.);
+                float r = ${house ? 'min(1.18,walker.w)' : 'walker.w'} * (1. + .58 * smoothstep(.05,.9,t));
+                float opening = 1.-smoothstep(.78*r,r,length(lateral));
+                opening *= smoothstep(.06,.47,t*length(lens));
+                opening *= smoothstep(.38,.47,wallPosition.y);
+                aperture=max(aperture,opening);
               }
               if(aperture>0.){
                 float screen = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711,.005837))));
@@ -137,7 +140,8 @@ export function cutaway() {
       mesh.material = cache.get(source)
     })
   }
-  function update(camera, p, y, range, first, indoors, tilt) {
+  function update(camera, p, y, range, first, indoors, tilt, traversal = 0) {
+    special.value = traversal
     wallHeight.value = indoors ? T.MathUtils.lerp(4.8, 0.79, T.MathUtils.smoothstep(tilt, 0.22, 0.98)) : 100
     focus.value.set(p[0], 1.09 + y, p[1], first ? 0 : indoors ? 1.42 : Math.min(3.4, 1.33 + range * 0.022))
     eye.value.copy(camera.position)

@@ -109,7 +109,7 @@ export function exploration(g, w, ui) {
       s[4] +
       '</p></div>' +
       '<div class="actions">' +
-      (across
+      (across || w.offStreet
         ? ''
         : button('walk', 'Walk there · ' + Math.max(1, Math.ceil(length / 8.6)) + 's', '', index)) +
       button('jump', across ? 'Take the ferry' : index < 6 ? 'Visit now' : 'Travel now', 'primary', index) +
@@ -311,6 +311,10 @@ export function exploration(g, w, ui) {
     }
     if (id >= 2000) return 'Enter ' + m.lots[id - 2000].title
     if (id >= 1000) return m.stops[id - 1000][0]
+    if (id === -6) return 'Climb ladder'
+    if (id === -7) return 'Climb down'
+    if (id === -8) return 'Reverse climb'
+    if (id === -9) return 'Climb out'
     if (id === -3) return 'Step outside'
     if (id === -4) return 'Look around'
     return ''
@@ -377,7 +381,7 @@ export function exploration(g, w, ui) {
       ctx.stroke()
       ctx.restore()
     }
-    const name = inside ? room.title(p) : m.locate(p).edge.name
+    const name = inside ? room.title(p) : (w.location ?? m.locate(p).edge.name)
     if ($('#streetname').textContent !== name) $('#streetname').textContent = name
     const area = $('#local')
     if (inside) {
@@ -391,7 +395,7 @@ export function exploration(g, w, ui) {
           button('outside', 'Step outside')
       }
     } else {
-      const entry = distance(p, h.door) < 8.1
+      const entry = !w.offStreet && distance(p, h.door) < 8.1
       const key = entry ? h.id : 'none'
       if (area.dataset.key !== String(key)) {
         area.dataset.key = key
@@ -417,7 +421,7 @@ export function exploration(g, w, ui) {
       .slice(6)
       .sort((a, b) => a[1] - b[1])[0]
     const i = selected[0]
-    if (!inside && selected[1] < 17 && (!w.overhead || selected[1] > 1.65)) {
+    if (!inside && !w.offStreet && selected[1] < 17 && (!w.overhead || selected[1] > 1.65)) {
       const s = m.stops[i],
         xy = project(s[1], i === 6 && !m.east ? 4.8 : 3.38, s[2])
       if (feature.dataset.index !== String(i)) {

@@ -499,7 +499,10 @@ function help() {
   show(
     `${caption('Plague Simulator · 1348–1349')}<h2>How to play</h2>${picker()}
     <p>Choose a city and roll a life. You have seven days to keep your promise. Work, trade or help people three times each day. Walking and looking around cost nothing.</p>
-    <p>Click a sign, a person or the ground. Move with <b>WASD</b> or the arrows. Press <b>E</b> nearby to interact. Drag or press <b>Q / R</b> to turn. Use the wheel or <b>+ / −</b> to zoom. <b>V</b> switches overhead view. <b>0</b> resets the camera. Use <b>Places</b> to walk straight to a destination.</p>
+    <p>Click a sign, a person or the ground. Move with <b>WASD</b> or the arrows. Hold <b>Shift</b> to run. Press <b>Space</b> to jump. You can clear a low field fence with a running start. Press <b>E</b> nearby to interact. Drag or press <b>Q / R</b> to turn. Use the wheel or <b>+ / −</b> to zoom. <b>V</b> switches overhead view. <b>0</b> resets the camera. Use <b>Places</b> to walk straight to a destination.</p>
+    <p>Hold <b>Space</b> to jump higher. Look for ladders with blue bindings or ladder marks on the compass. <b>E</b> climbs, reverses or descends. Run to the edge and jump to another roof or down to the street.</p>
+    <p>Jump into the canal or the Barada to swim. <b>Shift</b> swims faster. Press <b>Space</b> or <b>E</b> near a bank to pull yourself out. Water ruins your bread, food, books, silk and perishable deliveries.</p>
+    <p>Stand still near a cat and it may follow you. Tap a cat or press <b>F</b> to call one over. Tap it again or press <b>F</b> to send it home. Your cat waits outside when you go indoors.</p>
     <p>Press <b>C</b> or tap the eye to walk in first person. Drag to look up and around. Press <b>H</b> to hide or restore the controls.</p>
     <p>Use <b>Map</b> or <b>G</b> for the street plan. Choose city or countryside, then a destination. Walk the route or travel at once. Both are free. The boat from Rialto takes you to the garden island.</p>
     <p>Click the house name at a doorway to explore inside. Click a workbench or press <b>E</b> nearby. <b>B</b> lists rooms, people and objects on your floor. Select stairs to go up or down. <b>I</b> opens your satchel. Fragile objects can shatter on impact. Households remember damage and gifts. You can help a household and carry one basket from the farms to town each day. Talk to someone outside and choose <b>Walk with</b> to follow their rounds. Click the street or use the arrow keys to leave.</p>
@@ -804,7 +807,14 @@ async function startGame(observe = false, follow = false) {
   const canvas = $('#world')
   const glint = $('#glint')
   function labels(points, hero, near, find) {
-    if (!observe && game.night && !world?.room) return
+    if (!observe && game.night && !world?.room) {
+      const buttonNode = $('.watchOptions .primary')
+      if (buttonNode && near <= -6 && near >= -9) {
+        buttonNode.textContent = explore.nearText(near) + ' · E'
+        buttonNode.dataset.action = 'near'
+      } else if (buttonNode) buttonNode.dataset.action = 'guide'
+      return
+    }
     if (glint) {
       glint.hidden =
         !find || find[0] < 18 || find[0] > innerWidth - 18 || find[1] < 44 || find[1] > innerHeight - 32
@@ -887,7 +897,9 @@ async function startGame(observe = false, follow = false) {
             house = args[3]
           if (windowNode) {
             const id =
-              Math.hypot(args[0][0] - house.door[0], args[0][1] - house.door[1]) < 4.5 ? house.id : -1
+              !world.offStreet && Math.hypot(args[0][0] - house.door[0], args[0][1] - house.door[1]) < 4.5
+                ? house.id
+                : -1
             if (windowNode.dataset.id !== String(id)) {
               windowNode.dataset.id = id
               windowNode.innerHTML = id >= 0 ? button('shutters', 'Window', '', id) : ''
@@ -993,7 +1005,7 @@ async function startGame(observe = false, follow = false) {
     if (testing) lab = setup(world, game, hud)
     else if (game.story.orders) orders()
     else if (game.night && !rounds.active()) evening()
-    else if (!game.log.length) notify('Walk by clicking the street. Open Map to visit the countryside.')
+    else if (!game.log.length && !world.offStreet) notify('WASD to walk · Shift to run · Space to jump')
   }
   requestAnimationFrame(() => requestAnimationFrame(() => $('.loading')?.remove()))
 }
@@ -1006,6 +1018,7 @@ function pause() {
     ${button('menu', testing ? 'Choose another life in playtest' : 'Save and return to cities', 'wide')}`)
 }
 function interact() {
+  if (world.traversalAction()) return
   if (game.night && !world.room) return rounds.action('guide')
   const i = world.nearest()
   if (explore?.interact(i)) return

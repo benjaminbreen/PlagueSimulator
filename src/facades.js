@@ -28,9 +28,9 @@ export function frontage(b, fx, east, levels, v, detail) {
     if (v === 1 || v === 2) {
       for (let k of [-1, 1])
         for (let t of [-1, 1])
-          board(0.441 + 1.8 * k, height + 0.989, 1.42 + t * 1.18, 0.116, 1.968, 0.116, dark)
+          board(0.441 + 1.8 * k, height + 1.24, 1.42 + t * 1.18, 0.116, 2.48, 0.116, dark)
       for (let j = -4; j <= 4; j++) {
-        const y = height + 2.01 + 0.021 * j * j
+        const y = height + 2.49 + 0.021 * j * j
         board(0.447 + j * 0.483, y, 1.42, 0.494, 0.093, 2.887, j % 3 ? fabric : cream, [0.08, 0, j * 0.073])
       }
       board(0.41, height + 0.148, 1.45, 3.81, 0.213, 0.794, 0xb56135)

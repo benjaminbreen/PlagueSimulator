@@ -27,6 +27,11 @@ export const landings = [
   [-29, -59, -0.615],
 ]
 
+export const span = Math.hypot(15, 13)
+export const ramp = (t) => Math.min(1.49, Math.max(0, 1 - Math.abs(t)) * span * 0.095)
+export const bridgeHeight = (p) =>
+  Math.abs(13 * p[0] - 15 * p[1]) / span < 2.94 ? ramp((15 * p[0] + 13 * p[1]) / 394) : 0
+
 const radius = 0.3
 const clamp = (x, r) => Math.min(r, Math.max(-r, x))
 function rect(x, z, w, d, a = 0) {
@@ -56,7 +61,7 @@ export function walking(m) {
   let search,
     hour = 0
   function solid(x, z, w, d, a = 0, r = radius) {
-    const b = { ...rect(x, z, w, d, a), r }
+    const b = { ...rect(x, z, w, d, a), r, height: Infinity }
     const span = Math.hypot(w, d) * 0.5 + r
     for (let i = bin(x - span); i <= bin(x + span); i++)
       for (let j = bin(z - span); j <= bin(z + span); j++) {
@@ -81,6 +86,8 @@ export function walking(m) {
     )
     const goods = post(...p.at(-p.w * 0.331, p.d * 0.556), 0.29)
     if (shop) counter.lot = goods.lot = p
+    else counter.height = 0.51
+    goods.height = 0.79
   }
   for (const p of m.stalls) {
     solid(...p.at(0, 0.46), 3.53, 0.893, p.a)
@@ -124,7 +131,7 @@ export function walking(m) {
         5.4,
         Math.atan2(p[1] - q[1], q[0] - p[0]),
         0.07,
-      )
+      ).river = true
     }
   } else {
     for (const e of m.edges.filter((e) => e.bridge)) {
@@ -135,7 +142,7 @@ export function walking(m) {
         half = main ? 2.65 : e.r + 0.139,
         len = main ? e.d : e.d - 2
       decks.push(rect(x, z, len, half * 2, a))
-      for (const s of [-1, 1]) solid(...offset(x, z, a, 0, half * s), len, 0.13, a)
+      for (const s of [-1, 1]) solid(...offset(x, z, a, 0, half * s), len, 0.13, a).height = 0.995
     }
     decks.push(rect(-35, -62.6, 3.15, 9.4))
     for (const s of [-1, 1]) for (let j = 0; j < 4; j++) post(-35 + s * 1.67, -58 - j * 2.95, 0.16)
@@ -146,7 +153,7 @@ export function walking(m) {
       solid(...offset(x, z, a, 0.6, -1.25), 0.87, 1.83, a)
     }
   }
-  for (const [x, z, w, d] of m.soil) for (const s of [-1, 1]) solid(x, z + (s * d) / 2, w, 0.1)
+  for (const [x, z, w, d] of m.soil) for (const s of [-1, 1]) solid(x, z + (s * d) / 2, w, 0.1).height = 0.81
   const { farm, dock, end, mid } = m.fields
   const [mx, mz] = m.fields.mill
   solid(mx - 6, mz + 2.7, 6, 6.6)
@@ -154,17 +161,41 @@ export function walking(m) {
   for (let j = -1; j <= 1; j++) post(mx - 6 + j, mz + 6.5, 0.23)
   solid(mx - 2, mz + (m.east ? 2.72 : 4), 1.5, m.east ? 3.1 : 1.3)
 
-  const water = {}
-  function hit(p) {
+  const edge = {},
+    water = {}
+  const inBounds = ([x, z]) => x >= left && x <= right && z >= top && z <= bottom
+  function hit(p, lift = 0, flying = false) {
     const [x, z] = p
-    if (x < left || x > right || z < top || z > bottom) return water
+    if (!inBounds(p)) return edge
     const list = bins.get(key(bin(x), bin(z)))
-    if (list) for (const b of list) if (overlaps(p, b, b.r) && !(b.lot && shopClosed(b.lot, hour))) return b
-    if (!m.east && !m.land.some((poly) => inside(p, poly)) && !decks.some((d) => overlaps(p, d, 0.001)))
+    if (list)
+      for (const b of list)
+        if (
+          !(flying && b.river) &&
+          lift < b.height &&
+          overlaps(p, b, b.r) &&
+          !(b.lot && shopClosed(b.lot, hour))
+        )
+          return b
+    if (
+      !flying &&
+      !m.east &&
+      !m.land.some((poly) => inside(p, poly)) &&
+      !decks.some((d) => overlaps(p, d, 0.001))
+    )
       return water
     return null
   }
+  function openWater(p) {
+    const b = hit(p)
+    return b === water || !!b?.river
+  }
   const free = (p) => !hit(p)
+  // A foot can land on a low rail. Solid walls have no reachable top.
+  function support(p) {
+    const b = hit(p)
+    return Number.isFinite(b?.height) ? b.height : 0
+  }
   // Move loose farm supplies away from thresholds and open paths.
   m.supplies = []
   for (const [x, z] of [farm, dock, end, mid]) {
@@ -189,20 +220,24 @@ export function walking(m) {
   }
   // Project the remaining step along the wall, including rotated facades
   // and round corners. Never snap a moving player across a narrow obstacle.
-  function move(from, to) {
+  function move(from, to, lift = 0, flying = false) {
     const n = Math.ceil(distance(from, to) / 0.12) || 1,
       dx = (to[0] - from[0]) / n,
       dz = (to[1] - from[1]) / n
     let p = from
     for (let i = 0; i < n; i++) {
       const q = [p[0] + dx, p[1] + dz],
-        b = hit(q)
+        b = hit(q, lift, flying)
       if (!b) {
         p = q
         continue
       }
       let nx, nz, depth
-      if (b === water) {
+      if (b === edge) {
+        p = [Math.max(left, Math.min(q[0], right)), Math.max(top, Math.min(q[1], bottom))]
+        if (hit(p, lift, flying)) return from
+        continue
+      } else if (b === water) {
         let best = Infinity
         for (const poly of m.land)
           for (let j = 0; j < poly.length; j++) {
@@ -232,7 +267,7 @@ export function walking(m) {
         depth = (b.r + 1e-5) / Math.max(1e-8, Math.hypot(nx, nz)) - 1
       }
       const slide = [q[0] + nx * depth, q[1] + nz * depth]
-      if (free(slide)) p = slide
+      if (!hit(slide, lift, flying)) p = slide
     }
     return p
   }
@@ -265,7 +300,7 @@ export function walking(m) {
     hour = next
     search = null
   }
-  return { free, constrain, move, line, route, post, setHour }
+  return { free, constrain, move, line, route, post, setHour, support, openWater, inBounds }
 }
 
 // Search only on a blocked click. Half-metre samples are cached for this

@@ -44,7 +44,10 @@ You can take loose objects, set them down or throw them indoors. A fall may brea
 | Control | Action |
 | --- | --- |
 | WASD or arrow keys | Walk |
-| E | Interact nearby |
+| Hold Shift while moving | Run, swim faster or climb faster |
+| Space | Jump, hold for a higher leap, or pull yourself out of water at a bank. In the population model, play or pause |
+| F or click a cat | Call a nearby cat or send it home |
+| E | Interact nearby, use a ladder, reverse a climb or get out of water |
 | B | Explore the active floor |
 | I | Open the satchel |
 | G | Open the city and countryside map |
@@ -73,6 +76,14 @@ A pale cloth below a porch lamp means someone is ill. Turquoise means an ill res
 Follow the lights on the paving. **E** starts the walk or knocks when you are close. **Other door** changes the destination and **Travel now** skips the walk. You can help one household per night. Leave a loaf, sit up with the family at some risk or spend two coins and a favor to arrange both points of care. One point improves the resident’s odds. Two guarantee recovery in the game. Each recovery after a visit earns one favor. Use **Return for supper** to finish the evening and check the journal for news.
 
 ## Explore the city
+
+Take a running jump to clear a low field fence. You can steer in midair. A shoulder bump checks your speed briefly. Running and jumping cost no actions.
+
+Look for ladders with blue bindings, marked on the compass. Press **E** beside one to climb. Press it again to reverse direction or to descend from the top. Run across the tiles in Venice or the terraces in Damascus. The edge stops an ordinary stride. Hold **Shift** and jump to clear a gap or drop down to the street. There is no fall damage.
+
+You can swim in the Barada and in Venice’s canals. Take a running jump from a bank or across a bridge rail. Swim with the movement keys and press **Space** or **E** near the bank to pull yourself out. Getting soaked ruins bread, food, books, silk and perishable deliveries. You can collect a replacement delivery. The journal lists your losses. Your clothes and hair dry in about 34 seconds of play.
+
+Stand still near a street cat for a moment and it may join you. Fig lives near the starting point in Damascus and Pepper lives near the bridge in Venice. Your cat follows the streets, waits outside houses and goes home if you take a ferry or travel too far away. Press **F** or click the cat to send it home. The friendship lasts for the current play session.
 
 Zoom all the way in outdoors to see expressions, then use Q or R to turn around your character. Press 0 to pull back.
 
@@ -129,6 +140,8 @@ The project uses JavaScript modules, Three.js, cannon-es and Vite. The asset pro
 | `npm test` | Check the model, jobs, requests, replay, walking, crowds and floor plans |
 | `npm run check:editions` | Check all four styles at seven screen sizes, both cities, saved clues and the object collection |
 | `npm run check:hosted` | Test the production build, both cities, saved rooms and population view in Chromium |
+| `npm run check:traversal` | Climb and descend, jump into water, check losses, swim ashore and dry off in both cities |
+| `npm run check:arcade` | Run and jump, clear a field fence, call a cat and measure market frame rate in both cities |
 | `npm run check:navigation` | Walk both markets, orbit a doorway and inspect interior walls in Chromium |
 | `npm run check:playtest` | Build and run the browser test for both cities |
 | `npm run check:interiors` | Check all interior types, object handling and persistent inventory in Chromium |

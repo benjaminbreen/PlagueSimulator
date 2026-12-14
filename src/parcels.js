@@ -1,3 +1,4 @@
+import { traversal } from './traversal.js'
 import { walking, ramparts } from './walking.js'
 import { random, pick } from './simulation.js'
 import { inside, distance, closest, point } from './atlas.js'
@@ -264,5 +265,6 @@ export function parcels(m) {
   m.homes = m.stops.map((s) => m.nearHouse(point(s)))
   if (m.east) m.ramparts = ramparts(m)
   m.walk = walking(m)
+  m.walk.terrain = traversal(m)
   return m
 }

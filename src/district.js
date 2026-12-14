@@ -42,13 +42,7 @@ function houses(parent, mats, m) {
   const sets = []
   const all = m.lots.concat(m.blocks)
   for (const p of all) {
-    const rng = random((p.seed ?? m.seed + 259 * p.id) + 331)
-    p.style = Math.floor(rng() * 4)
-    p.stretch = 0.871 + 0.254 * rng()
     p.counter = hasShop(p)
-    // Keep the sill and foundation anchored. The entire upper wall and
-    // everything on it leans together, including in the cheaper model.
-    p.lean = [(rng() - 0.5) * 0.041, (rng() - 0.5) * 0.063]
     p.transform = new T.Matrix4()
       .makeRotationY(p.a)
       .scale(vec(p.w / 6.6, p.stretch, p.d / 6.6))
@@ -57,7 +51,7 @@ function houses(parent, mats, m) {
     p.halfHeight = (p.floors * 3.25 + (m.east ? 0.84 : 2.6)) * p.stretch * 0.5
     p.radius = Math.hypot(p.w / 2 + 1.45, p.d / 2 + 1.7, p.halfHeight)
     p.shade = new T.Color(p.color)
-    const tinted = rng()
+    const tinted = p.tintRoll
     if (!m.east && tinted < 0.22) p.shade.lerp(new T.Color(0x954b37), 0.46)
     if (m.east && tinted > 0.67) p.shade.lerp(new T.Color(0xfff1d6), 0.69)
   }
@@ -200,7 +194,7 @@ function houses(parent, mats, m) {
         ball.center.set(p.x, p.halfHeight, p.z)
         ball.radius = p.radius
         if (!frustum.intersectsSphere(ball)) continue
-        p.cut = first ? 0 : houseCut(p, pos, camera.position, y + 1.1)
+        p.cut = first || p.id === m.occupiedRoof ? 0 : houseCut(p, pos, camera.position, y + 1.1)
         p.onScreen = true
         visible.push(p)
       }
@@ -469,14 +463,81 @@ function terrain(parent, mats, m, rand) {
       -0.055,
     )
     floor(parent, mats, m.walls, 'paving', 0xf5c69d, -0.022)
+    // The river and its banks share the same centreline as swimming.
+    // Scroll the small ripples downstream and break up the bank with reeds.
+    const rng = random(m.seed + 1885)
+    mats.current = new T.MeshStandardMaterial({ color: 0x43837e, roughness: 0.52 })
+    const seconds = { value: 0 }
+    mats.current.userData.seconds = seconds
+    mats.current.onBeforeCompile = (shader) => {
+      shader.uniforms.riverTime = seconds
+      shader.vertexShader =
+        'varying vec3 riverPoint;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `
+        #include <begin_vertex>
+        riverPoint=position;
+      `,
+        )
+      shader.fragmentShader =
+        'uniform float riverTime; varying vec3 riverPoint;\n' +
+        shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `
+        #include <color_fragment>
+        vec2 q=riverPoint.xz;
+        float t=riverTime;
+        float current=sin(5.3*q.y+sin(2.1*q.x-1.6*t)+0.9*t);
+        float curl=sin(2.7*q.x-.9*t+current);
+        float foam=sin(23.*q.y+1.73*curl+sin(3.*q.x-2.*t)+3.1*t);
+        float fleck=sin(42.*q.y+2.4*current-1.7*t+curl);
+        float glint=pow(max(0.,.56*foam+.44*fleck),7.);
+        float angle=1.-normalize(cameraPosition-riverPoint).y;
+        diffuseColor.rgb=mix(vec3(.012,.105,.107),vec3(.058,.319,.26),.48+.21*current+.11*curl+.09*foam);
+        diffuseColor.rgb+=vec3(.28,.37,.34)*angle*angle*(.5+.29*foam+.15*fleck);
+        diffuseColor.rgb+=vec3(.91,.85,.62)*glint*(.47+.38*curl);
+      `,
+        )
+    }
     for (let i = 1; i < m.river.length; i++) {
       const a = m.river[i - 1],
         c = m.river[i]
-      b.box((a[0] + c[0]) / 2, 0.014, (a[1] + c[1]) / 2, distance(a, c) + 1, 0.07, 5.4, 0x438782, [
-        0,
-        Math.atan2(a[1] - c[1], c[0] - a[0]),
-        0,
-      ])
+      const len = distance(a, c)
+      b.local((a[0] + c[0]) / 2, 0, (a[1] + c[1]) / 2, Math.atan2(a[1] - c[1], c[0] - a[0]), () => {
+        b.box(0, 0.014 + i * 0.00009, 0, len + 1, 0.07, 5.4, 0xffffff, null, 'current')
+        for (const k of [-1, 1]) {
+          for (let j = 0; j < len * 1.9; j++) {
+            const x = rng() * len - len / 2
+            const r = rng() * 0.22
+            b.oval(
+              x,
+              0.006,
+              k * (2.68 + r),
+              0.33 + r * 2,
+              0.1 + r,
+              0.38 + r,
+              pick(rng, [0x817355, 0x90765c, 0x9f946a, 0x646043, 0xbda888]),
+              [0, x, 0],
+            )
+            if (rng() < 0.79) continue
+            for (let blade = 0; blade < 7; blade++) {
+              const lean = rng() - 0.5
+              const h = 0.18 + rng() ** 2 * 0.61
+              b.oval(
+                x + lean * 0.54,
+                h / 2,
+                k * (2.52 + 0.38 * rng()),
+                0.074,
+                h,
+                0.05,
+                pick(rng, [0x6a802e, 0x99a83e, 0xbb9944, 0x61733d]),
+                [0.24 * k, 0, lean],
+              )
+            }
+          }
+        }
+      })
     }
   } else
     for (let [i, poly] of m.land.entries()) {
@@ -575,6 +636,62 @@ export function district(parent, mats, m, cutaway) {
     b.finish(obj, mats)
     parts.push({ x, z, r, obj })
     return obj
+  }
+  // Keep each ladder in a single batch, including the blue bindings.
+  for (const l of m.walk.terrain.ladders) {
+    const [x, z] = l.base
+    const ladder = chunk(x, z, l.height + 2, (b) => {
+      const [nx, nz] = l.outward
+      const along = (y, side, depth = 0) => [
+        ((l.top[0] - x) * y) / l.height + nz * side + nx * depth,
+        y,
+        ((l.top[1] - z) * y) / l.height - nx * side + nz * depth,
+      ]
+      for (const side of [-0.387, 0.387]) {
+        b.rod(along(0, side), along(l.height + 0.72, side), 0.067, 0x774227, 8, 0.056)
+        for (const h of [0.24, l.height + 0.14, l.height + 0.59]) {
+          b.rod(along(h - 0.108, side), along(h + 0.102, side), 0.073, 0x1c6870, 8)
+          for (const d of [-0.102, 0.102])
+            b.rod(along(h + d, side), along(h + d + 0.035, side), 0.077, gold, 8)
+        }
+        b.rod(along(l.height - 0.17, side), along(l.height - 0.17, side, -0.44), 0.037, wood)
+      }
+      for (let n = 1; n <= l.steps; n++) {
+        const y = (l.height * n) / l.steps
+        b.rod(along(y, -0.442), along(y, 0.442), 0.049, n % 3 ? 0xc3894d : 0xe2aa62, 7)
+      }
+    })
+    ladder.userData.ladder = l
+  }
+  if (m.east) {
+    const rng = random(m.seed + 1011)
+    for (let i = 1; i < m.river.length; i++) {
+      const a = m.river[i - 1],
+        c = m.river[i]
+      for (let j = 0; j < 5; j++) {
+        const f = (j + 0.4) / 5,
+          x = a[0] + (c[0] - a[0]) * f,
+          z = a[1] + (c[1] - a[1]) * f - 8 - rng() * 8
+        if (!m.walk.free([x, z]) || m.locate([x, z]).gap < 6) continue
+        chunk(x, z, 6, (b) => {
+          const y = 3.4 + rng() * 3.1
+          b.rod([0, -0.1, 0], [0.16, y * 0.7, 0], 0.16, wood, 8, 0.056)
+          for (let j = 0; j < 10; j++) {
+            const r = (0.3 + 0.54 * rng()) * y * 0.29
+            const u = r * Math.sin(j * 2.4),
+              v = r * Math.cos(j * 2.4),
+              h = y * (0.46 + rng() * 0.48)
+            b.rod([0.11, h * 0.66, 0], [u, h, v], 0.063, wood, 6, 0.021)
+            b.oval(u, h, v, 1.55, 2.22, 1.6, pick(rng, [0x77843a, 0x75863a, 0x63723b, 0x476333]), [
+              u * 0.54,
+              j,
+              v * 0.46,
+            ])
+          }
+        })
+        m.walk.post(x, z, 0.16)
+      }
+    }
   }
   const streetColor = [0x225d6b, 0xb43723, 0xc46f19, 0x86273d, 0x374e87]
   for (let [i, p] of m.stalls.entries()) {
@@ -829,6 +946,8 @@ export function district(parent, mats, m, cutaway) {
         tree(m, b, x, z, 3 + rand() * 2, rand)
     }
   })
+  for (const boat of boats)
+    m.walk.terrain.hull(boat.position.x, boat.position.z, boat.rotation.y, boat.scale.x)
   parts.pop()
   for (const { obj } of parts) if (obj.userData.lot) for (const mesh of obj.children) cutAttribute(mesh)
   cutaway.apply(parent)
@@ -838,13 +957,17 @@ export function district(parent, mats, m, cutaway) {
     update(pos, camera, time, limit, hour, first, y) {
       homes(pos, camera, limit, first, y)
       seconds.value = time
+      if (mats.current) mats.current.userData.seconds.value = time
       mats.screen.emissiveIntensity = hour < 2 ? 0.044 : 0.37
       smoke(pos, camera, time, hour)
       countryObj.visible = pos[0] > start[0] - limit
       if (wheel) wheel.rotation.x = time * 0.53
       for (const { x, z, r, obj } of parts) {
         const { lot, closed } = obj.userData
-        if (lot) {
+        if (obj.userData.ladder) {
+          const p = m.lots[obj.userData.ladder.id]
+          obj.visible = p.cut < 0.55 && p.onScreen && Math.hypot(x - pos[0], z - pos[1]) < 45
+        } else if (lot) {
           const d = Math.hypot(x - pos[0], z - pos[1])
           const shut = shopClosed(lot, hour)
           obj.visible =

@@ -1,4 +1,4 @@
-import { landings } from './walking.js'
+import { landings, ramp, span } from './walking.js'
 import { copperRow } from './workshops.js'
 import { rings } from './sculpt.js'
 import { windowBay, course } from './stonework.js'
@@ -381,10 +381,7 @@ function courtyard(chunk) {
     )
   }
 }
-const span = Math.hypot(15, 13)
-const ramp = (t) => Math.min(1.49, Math.max(0, 1 - Math.abs(t)) * span * 0.095)
-export const bridgeHeight = (p) =>
-  Math.abs(13 * p[0] - 15 * p[1]) / span < 2.94 ? ramp((15 * p[0] + 13 * p[1]) / 394) : 0
+export { bridgeHeight } from './walking.js'
 export function drawBridge(chunk) {
   const deck = chunk(0, 0, 23, (b) =>
     b.local(0, 0, 0, -Math.atan2(13, 15), () => {

@@ -141,7 +141,7 @@ export function walkers(scene, mats, map, game, clock, shadow, plane, software) 
   const view = new T.Frustum(),
     matrix = new T.Matrix4(),
     ball = new T.Sphere(new T.Vector3(), 3.3)
-  function update(from, height, time, dt, range, room, companion, camera) {
+  function update(from, height, time, dt, range, room, companion, camera, frameDt, away) {
     generation++
     const people = room
       ? room.society.members(from, dt)
@@ -149,7 +149,7 @@ export function walkers(scene, mats, map, game, clock, shadow, plane, software) 
     const epoch =
       game.urban.shift + '/' + game.urban.inside + '/' + (room?.level ?? '') + '/' + (room?.site ?? '')
     if (room || dt > 0 || !lastHero || distance(lastHero, from) > 0.00001 || lastShift !== epoch) {
-      solve(people, from, dt, epoch, room)
+      solve(people, away ? [Infinity, Infinity] : from, dt, epoch, room)
       lastShift = epoch
       lastHero = from
     }
@@ -160,6 +160,7 @@ export function walkers(scene, mats, map, game, clock, shadow, plane, software) 
       instances = 0
     far.begin()
     for (const a of people) {
+      if (a.recoil) a.recoil = Math.max(0, a.recoil - 2.14 * frameDt)
       const p = a.draw,
         h = height(p)
       const d = distance(p, from)
@@ -195,11 +196,21 @@ export function walkers(scene, mats, map, game, clock, shadow, plane, software) 
       actor.stamp = generation
       actor.g.visible = true
       actor.g.position.set(p[0], 0, p[1])
-      actor.g.rotation.y = a.heading
+      const recoil = a.recoil || 0
+      actor.g.rotation.y = a.heading + (recoil ? Math.sin(Math.PI * recoil) * 0.25 * a.startle : 0)
+      const pose = (actor.pose ??= { impact: 0, side: 0, turn: 0 })
+      pose.impact = recoil
+      pose.side = -(a.yieldSide ?? 0) * Math.cos((a.yieldAngle ?? 0) - a.heading)
+      const turn = a.heading - (actor.lastHeading ?? a.heading)
+      actor.lastHeading = a.heading
+      pose.turn +=
+        (Math.max(-1, Math.min(1, Math.atan2(Math.sin(turn), Math.cos(turn)) / Math.max(0.02, frameDt * 8))) -
+          pose.turn) *
+        (1 - Math.exp(-frameDt * 12))
       // Glance at a passer-by in front of us, then return to the job.
       const relative = Math.atan2(from[0] - p[0], from[1] - p[1]) - a.heading
       const glance =
-        d < 3.6 && a.partner == null && Math.cos(relative) > 0.37
+        !away && d < 3.6 && a.partner == null && Math.cos(relative) > 0.37
           ? Math.sin(relative) *
             Math.min(1, (3.6 - d) * 0.8) *
             Math.max(0, Math.sin(time * 1.24 + a.index * 0.78))
@@ -216,6 +227,7 @@ export function walkers(scene, mats, map, game, clock, shadow, plane, software) 
         false,
         actor.attention,
         d < 6 && range < 14,
+        pose,
       )
       actor.g.position.y += h
       rigs++

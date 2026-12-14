@@ -12,6 +12,8 @@
     "smoke": "node tests/browser.js",
     "playtest": "vite --open /?playtest=souk",
     "bench": "node tests/crowds.js",
+    "check:traversal": "npm run build && node tests/traversal.js",
+    "check:arcade": "npm run build && node tests/arcade.js",
     "check:navigation": "npm run build && node tests/navigation.js",
     "check:playtest": "npm run build && node tests/playtest.js",
     "check:detail": "npm run build && node tests/detail.js",

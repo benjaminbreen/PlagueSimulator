@@ -90,6 +90,10 @@ export function setup(world, g, hud) {
   }
   const setHUD = (shown) => document.body.classList.toggle('cleanView', !shown)
   jump(slot)
+  if (params.get('playtest') === 'ladder') {
+    const l = m.walk.terrain.ladders[0]
+    if (l) world.travel(l.foot, null, 'jump')
+  }
   if (params.has('x') && params.has('z'))
     world.travel(m.walk.constrain([arg('x', 0), arg('z', 0)]), null, 'jump')
   if (params.get('playtest') === 'room' || params.has('lot')) {
@@ -160,6 +164,9 @@ export function setup(world, g, hud) {
       `${s.pulse.toFixed(1)} s · ${s.rate === 0 ? 'paused' : fps.toFixed(1) + ' fps'} · ${s.range.toFixed(1)} m${s.software ? ' · CPU' : ''}`,
       `${s.rigs} detailed + ${s.instances} far · ${s.culled} out`,
       `${s.close} within 5 m · gap ${s.min < 10 ? s.min.toFixed(2) + ' m' : '—'}`,
+      `${s.motion.speed.toFixed(1)} m/s · ${s.motion.lift.toFixed(2)} m up · ${s.motion.bumps} bumps`,
+      world.location || (s.motion.wet ? 'Drying · ' + Math.ceil(34 * s.motion.wet) + 's' : ''),
+      !world.room ? `${s.animals.length} animals nearby${s.cat ? ' · ' + s.cat + ' follows' : ''}` : '',
       `${s.calls} calls · ${Math.round(s.triangles / 1000)}k triangles`,
       s.inside != null
         ? 'House ' +
